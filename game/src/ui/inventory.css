@@ -1,0 +1,48 @@
+.toolbar .tb[data-key=casino] { flex-basis: calc(48px * var(--tu)); }
+.toolbar .tb[data-key=casino] b {
+  display: grid; place-items: center; width: 96%; height: 82%; border-radius: 27%;
+  background: linear-gradient(#ee5644,#ac1033); border: 2px solid #fff1a8; box-shadow: 0 2px 0 #831530, 0 0 0 1px #ab531b;
+  color: #fff8d0; font-size: clamp(10px, calc(15px * var(--tu)), 29px); text-shadow: 0 1px #78182b; white-space: nowrap;
+}
+.toolbar .tb[data-key=casino]:hover b { filter: brightness(1.15); }
+.toolbar:not(.turn-open) .tb[data-key=casino] { opacity: .6; }
+
+.game.with-hand { --hand-h: clamp(54px, 10vh, 88px); }
+.game.with-hand .stage { margin-bottom: var(--hand-h); }
+.inventory {
+  grid-area: 2 / 1; align-self: end; height: var(--hand-h); min-width: 0; display: flex; gap: 6px; padding: 4px 6px;
+  border-top: 2px solid #f5c361; background: linear-gradient(#423662, #241f42); color: #fff;
+}
+.game.party .inventory { grid-row: 3; }
+.inventory[hidden] { display: none; }
+.inventory section { min-width: 0; flex: 1 1 auto; display: flex; align-items: stretch; gap: 4px; }
+.inventory strong { align-self: center; writing-mode: vertical-rl; color: #ffe39c; font-size: clamp(11px, 1.9vh, 17px); letter-spacing: 2px; }
+.inventory section + section strong { color: #9af3e8; }
+.inv-list { flex: 1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #bba9dc #272045; }
+.inv-list::-webkit-scrollbar { height: 4px; }
+.inv-list::-webkit-scrollbar-thumb { background: #bba9dc; border-radius: 4px; }
+.inv-list:empty::before { content: '—'; margin: auto; color: #bba9dc; }
+.inv-list button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: relative; flex: 0 1 clamp(44px, calc(var(--hand-h) * .8), 70px); padding: 2px; min-width: 44px;
+  border: 1px solid #9879bf; border-radius: 7px; background: linear-gradient(#71548e, #423366); color: white;
+}
+.inv-list [data-kind=tool] { background: linear-gradient(#347f86, #214562); border-color: #65a9ae; }
+.inv-list img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.inv-list span { max-width: 100%; white-space: nowrap; font-size: clamp(10px, 1.65vh, 14px); line-height: 1.2; text-shadow: 0 1px 2px #161126; }
+@supports (container-type: inline-size) {
+  .inv-list button { container-type: inline-size; }
+  .inv-list span { font-size: min(14px, 25cqw); }
+}
+.inv-list b, .inv-list i { position: absolute; top: 0; right: 0; border-radius: 5px; font-size: 11px; padding: 1px 3px; background: #ffda64; color: #432640; }
+.inv-list i { left: 0; right: auto; font-style: normal; color: #fff; background: #403154; font-size: 9px; }
+.inv-list button:disabled { opacity: .82; }
+.inv-list button:enabled:hover, .inv-list button:focus-visible { border-color: #fff2b0; filter: brightness(1.25); }
+.toolbar:not(.turn-open, .rt-open) ~ .inventory button { cursor: default; filter: saturate(.6); pointer-events: none; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .game.with-hand { --hand-h: 116px; }
+  .inventory { flex-direction: column; gap: 3px; }
+  .inventory section { flex: 1; min-height: 0; }
+  .inv-list button { flex-basis: 48px; }
+  .inv-list span { font-size: 10px; }
+}

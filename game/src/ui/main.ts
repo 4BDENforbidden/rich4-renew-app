@@ -8,14 +8,14 @@ import { CHARACTERS, playerName } from '../core/characters';
 import { format, today } from '../core/date';
 import { Game, PACE_NAMES, SPEED } from '../core/game';
 import { PACE_HINTS } from '../core/types';
-import { nodeById, parseBoard } from '../core/board';
+import { nodeById, parseBoard, SAIL_BAY } from '../core/board';
 import { loadGame, reshuffleGame, saveGame, type SaveData } from '../core/save';
 import type { Answer, Ask, GameSettings, Step } from '../core/types';
 import { Realtime, RT, RT_LENGTHS, rtMapOk, type RtEvent } from '../core/realtime';
 import { RtClock } from './rt-clock';
 import { addClear, clearStamp, loadClears } from './clears';
 import { cardName } from '../core/modules/cards';
-import { toolDef, toolIcon, TOOLS } from '../core/modules/tools';
+import { toolDef } from '../core/modules/tools';
 import { MAGIC_GROUPS, MAGIC_NAMES } from '../core/modules/places';
 import { BAD_GODS } from '../core/modules/objects';
 import { restoreKeepsakes } from './keepsake';
@@ -26,7 +26,7 @@ import { RtWatch } from './rt-watch';
 import { RtAlert, GOD_EFFECT } from './rt-alert';
 import { RtRank } from './rt-rank';
 import { TitleBook } from './titles';
-import { RtQuick } from './rt-quick';
+import { Inventory } from './inventory';
 import { quickWheel } from './screens/wheel';
 import { closeQuestionScenes } from './screens/place-scene';
 import { watchNotices } from './notice';
@@ -57,7 +57,7 @@ import { afterWin, keepPlayClock, openRanks, pendingRanks, prefetchTicket, rankR
 import { keepAwake } from './awake';
 import { libraryPlayed, makeMyMapThumbs, loadMyMap, myMapTag, myMapThumb, myMaps, onPlayLib, openMaker, openMakerMap, prepareMakerMap, restoreMakerMap, savedMyMap } from './maker';
 import { openParty } from './party';
-import { RULE_ITEMS, RULE_LABELS } from './rule-options';
+import { BAY_DEFAULTS, RULE_ITEMS, RULE_LABELS } from './rule-options';
 import { Lobby, Room, TURN_SECONDS } from './party-net';
 import { StockScreen } from './stock-screen';
 import { formatPrice, type Stock } from '../core/modules/stocks';
@@ -593,7 +593,17 @@ function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
     ...myMaps().filter(e => !lib || e.id !== lib.m.id).map(e => ({ id: e.id, html: `<button class="ng-map ng-mine${e.id === state.mine ? ' on' : ''}" data-mine="${escHtml(e.id)}">${(t => (t ? `<img src="${t}" alt="">` : `<i>${e.w} × ${e.h}${e.by ? `<br>${escHtml(e.by)} 做的` : ''}</i>`))(myMapThumb(e.id))}${myMapTag(e)}<span>${escHtml(e.name)}</span></button>` })),
   ];
   const pageCount = () => Math.ceil((state.kind === 'mine' ? mineEntries().length : maps.filter(m => !m.hidden && (state.kind === 'challenge' ? CHALLENGE_MAPS.includes(m.id) : m.kind === state.kind)).length) / PER_PAGE);
+  let beforeBay: Pick<typeof state, keyof typeof BAY_DEFAULTS | 'count'> | undefined;
   const render = () => {
+    const bay = state.kind === 'custom' && state.mapId === SAIL_BAY;
+    if (bay && !beforeBay) {
+      const { count, fundIndex, daysLimitIndex, pace, victoryIndex, realtime } = state;
+      beforeBay = { count, fundIndex, daysLimitIndex, pace, victoryIndex, realtime };
+      Object.assign(state, BAY_DEFAULTS, { count: 3 });
+    } else if (!bay && beforeBay) {
+      Object.assign(state, beforeBay);
+      beforeBay = undefined;
+    }
     syncStocks();
     // 大富豪模式 (docs/rules/17): the five cities, your character against the other eleven.
     const ty = state.kind === 'tycoon', cm = state.kind === 'challenge', mine = state.kind === 'mine';
@@ -1196,8 +1206,17 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
   const seaQuests = voy ? new SeaQuests(stage, game, bank, () => voy!.rules.sea ?? undefined, p => voy!.rules.atSea(p), room ? () => [...room.mine][0] ?? -1 : undefined) : null;
   // 牌局記錄 (ui/casino-log.ts): 大富翁城's casino results, under the 狀態條
   if ((game.rules as unknown as { slots?: unknown } | undefined)?.slots) casinoLog.mount(stage, game, bank); else casinoLog.dispose();
+  const inventory = new Inventory(shell, game, bank, (action, id) => {
+    if (answerTurn) { go.cancel(); answerTurn({ action, id }); }
+    else if (rtAct) rtAct(action, id);
+  });
   const baseRefresh = hud.refresh.bind(hud);
-  hud.refresh = () => { baseRefresh(); voyPill?.(); today.update(); slotMini.refresh(); statusStrip.update(); seaQuests?.update(); if (shell.classList.contains('gaps')) strip.update(); if (layout !== 0 || shell.classList.contains('portrait') || shell.classList.contains('roomy')) minimap.update(); };
+  hud.refresh = () => {
+    baseRefresh(); voyPill?.(); today.update(); slotMini.refresh(); statusStrip.update(); seaQuests?.update();
+    inventory.refresh(room?.mine);
+    if (shell.classList.contains('gaps')) strip.update();
+    if (layout !== 0 || shell.classList.contains('portrait') || shell.classList.contains('roomy')) minimap.update();
+  };
   // 視窗組 (RICH4.CFG +5): what the right column shows; kept between games.
   const LAYOUTS = ['日曆', '小地圖', '全部'];
   let layout = 0;
@@ -1327,7 +1346,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
   };
   const thumb = (id: number) => maps.find(m => m.id === id)?.thumbnail ?? '';
   /** 即時制 (realtimeLoop): opens a card, a tool or the market outside this player's turn menu. */
-  let rtAct: ((key: 'card' | 'tool' | 'stock') => void) | null = null;
+  let rtAct: ((key: 'card' | 'tool' | 'stock', id?: number) => void) | null = null;
   /** 即時制 alone: the game as it is now, for 存檔 at any moment. */
   let rtSaveData: (() => SaveData) | null = null;
   toolbar.onAction = async key => {
@@ -1353,7 +1372,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
         if (slot >= 0) void resume(slot, shell);
         return;
       }
-      case 'card': case 'tool': case 'stock': case 'trade':
+      case 'card': case 'tool': case 'stock': case 'trade': case 'casino':
         if (!needTurn()) return;
         if (key === 'stock' && game.facOff('noStocks')) { hud.flash('這一局不能炒股', 1200); return; }
         // 盛世起航 (the user 2026-12-06: 「到了海上以後禁用黑市」): at sea the button says so at once
@@ -2157,22 +2176,6 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
     const rank = new RtRank(stage, meSeat, rankPeople());
     // 保護中 (簡單 / 中等: hit enough till their roll, core/realtime.ts RT_HITS)
     const heldOf = (q: (typeof game.players)[number]): [string, number] | null => heldIcon(q) ?? (rt.guarded(q.id) ? ['🛡', 0] : null);
-    /**
-     * 卡片 / 道具 drawers (rt-quick.ts, the user 2026-11-08): the first ten cards or tools of this hand, one tap uses it —
-     * the toolbar's own card / tool flow, its first choice answered with the one tapped (rtPick).
-     */
-    let rtPick = null as { kind: 'card' | 'tool'; value: number; at: number } | null;
-    const quickUse = (kind: 'card' | 'tool', value: number) => {
-      if (kind === 'tool' && value === 8 && !answerTurn) { void hud.flash('遙控骰子要在擲骰子時用\n（GO 出來的時候）', 1300); return; }
-      rtPick = { kind, value, at: performance.now() }; void toolbar.onAction?.(kind);
-    };
-    const artSrc = (a: { archive: string; id: number; frame?: number }) => bank!.art(a.archive as never, a.id, a.frame ?? 0)?.src ?? null;
-    const quickCards = meSeat < 0 ? null : new RtQuick(stage, 'left', '卡片', () => game.players[meSeat].cards.slice(0, 12).map((id, i) => ({ value: i, name: cardName(id), icon: artSrc({ archive: 'Data', id: 570 + id }) })), v => quickUse('card', v));
-    const quickTools = meSeat < 0 ? null : new RtQuick(stage, 'right', '道具', () => {
-      const me = game.players[meSeat];
-      // every kind held, 遙控骰子 too (the user 2026-11-08: by kind; it works only while rolling, at GO)
-      return TOOLS.filter(t => me.tools[t.id - 1] > 0).slice(0, 12).map(t => ({ value: t.id, name: t.name, icon: artSrc(toolIcon(t.id)), badge: me.tools[t.id - 1] > 1 ? `×${me.tools[t.id - 1]}` : undefined }));
-    }, v => quickUse('tool', v));
     const drawRank = () => rank.update(game.players.map(q => ({ id: q.id, total: game.wealth(q), cash: q.cash, bank: q.bank, out: q.bankrupt, held: heldOf(q) })));
     drawRank();
     /**
@@ -2245,7 +2248,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
     // 派對模式 (docs/rules/31 §9): the host puts every phone's inputs into ticks (RT_TICK ms apart) and every phone plays
     // the ticks in order — the same game everywhere. Inputs: an answer to a question, a card / tool / the market opened,
     // a seat to the computer and back.
-    type RtIn = { k: 'ans'; id: number; a: unknown } | { k: 'act'; p: number; kind: 'card' | 'tool' | 'stock' } | { k: 'auto'; p: number; on: boolean };
+    type RtIn = { k: 'ans'; id: number; a: unknown } | { k: 'act'; p: number; kind: 'card' | 'tool' | 'stock'; id?: number } | { k: 'auto'; p: number; on: boolean };
     type Tick = { at: number; ins: RtIn[]; h?: number };
     const RT_TICK = 150, queue: { from: string; x: RtIn }[] = [], answered = new Set<number>(), dropAt = new Map<number, number>();
     let seq = 0, wasHost = !!room?.host;
@@ -2253,7 +2256,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
     if (room) room.onRtInput = (from, x) => { if (room.host) queue.push({ from, x: x as RtIn }); };
     const applyIn = (x: RtIn) => {
       if (x.k === 'ans') rt.answer(x.id, x.a as Answer);
-      else if (x.k === 'act') rt.act(x.p, x.kind);
+      else if (x.k === 'act') rt.act(x.p, x.kind, x.id);
       else if (x.k === 'auto') {
         const q = game.players[x.p];
         if (!q || !q.human) return;
@@ -2271,14 +2274,15 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
       if (x.k === 'auto') return x.p === seat && typeof x.on === 'boolean';
       return false;
     };
-    rtAct = key => {
+    rtAct = (key, id) => {
       if (meSeat < 0) return;
+      if (key === 'tool' && id === 8) { void hud.flash('遙控骰子要在擲骰子時用', 1300); return; }
       if (key === 'card' || key === 'tool') warmFor(game.players[meSeat], key);
       const left = key === 'stock' ? 0 : rt.cardReadyAt(meSeat) - rt.now;
       if (rt.acting(meSeat)) { void hud.flash('已經打開了', 900); return; }
       if (left > 0) { void hud.flash(`${Math.ceil(left / 1000)} 秒後才能再用卡片或道具`, 1000); return; }
-      if (room) { send({ k: 'act', p: meSeat, kind: key }); return; }
-      if (rt.act(meSeat, key) === Infinity) void hud.flash('現在不能使用', 900);
+      if (room) { send({ k: 'act', p: meSeat, kind: key, id }); return; }
+      if (rt.act(meSeat, key, id) === Infinity) void hud.flash('現在不能使用', 900);
     };
     /**
      * The screen plays the walks a little behind the rules' clock (RT_VIEW_DELAY), so each square's successor is known
@@ -2485,7 +2489,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
           if (typeof s.data?.text === 'string') hud.note(s.data.text, s.p !== undefined && isPlayer(s.p) ? colorOf(s.p) : undefined);
           // the board's own effects (into a hotel, out of the hospital, a house built …) run, never waited for; the
           // full screens (a tool's clip, the slot machine) are left out in 即時制
-          if (mine || (e.lane >= 0 && msgs.watching(e.lane))) {
+          if (mine || s.kind === 'horse-race' || (e.lane >= 0 && msgs.watching(e.lane))) {
             // what happened to this player (or one being watched), as a message (a fate or task card, news, a result, what was got) — whole:
             // who, what and how much (the user 2026-11-08) — never a long scene
             const d = (s.data ?? {}) as { amount?: number; text?: string; title?: string; head?: string; lines?: { p?: number; text?: string; amount?: number }[]; id?: number; card?: number; tool?: number; magic?: number; group?: number; targets?: number[] };
@@ -2590,9 +2594,6 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
             if (!mine(q.q.p) || q.lane !== q.q.p) { if (!room) rt.answer(q.id, autoAnswer(q.q as never)); continue; }
             if (answered.has(q.id)) continue;
             const reply = (a: Answer) => { if (room) { answered.add(q.id); send({ k: 'ans', id: q.id, a }); } else rt.answer(q.id, a); };
-            // a quick drawer's tap: the card / tool screen's choice made already
-            if (rtPick && performance.now() - rtPick.at > 4000) rtPick = null;
-            if (rtPick && q.q.t === 'choose' && (rtPick.kind === 'card' ? q.q.layout === 'cards' : q.q.layout === 'tiles' && q.q.title === '道具')) { const v = rtPick.value; rtPick = null; reply(v as Answer); continue; }
             // (testing: window.__rich4.rtAuto answers this player's questions as the computer would)
             // 大財神's slot machine at once (the user 2026-11-08: too slow): the result is a message
             if (q.q.t === 'slot-machine') { reply(0 as Answer); continue; }
@@ -2651,7 +2652,6 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
           if (dirty) { hud.refresh(); dirty = false; }
           const now = performance.now();
           drawRank(); // (each pass: the money's pops follow the game closely; only changes touch the page)
-          quickCards?.refresh(); quickTools?.refresh();
           // the market for three days at most (the user 2026-11-08: its prices held meanwhile), then it closes by itself
           { const d0 = hud.stockOpenedDay(); if (d0 !== null && game.daysElapsed - d0 >= 3) { hud.leaveStock(); alert.push('股市停留三天，自動離開', 'info'); } }
           if (now - lastSync > 500) { lastSync = now; view.syncAll(); }
@@ -2665,7 +2665,6 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
       msgs.remove();
       alert.remove();
       rank.remove();
-      quickCards?.remove(); quickTools?.remove();
       awayBtn?.remove(); comeBack();
       card.remove(); clearTimeout(cardTimer);
       cool?.remove();

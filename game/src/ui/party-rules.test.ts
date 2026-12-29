@@ -9,7 +9,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('peerjs', () => import('./peerjs-mock'));
 
-import { parseBoard, type RawMap } from '../core/board';
+import { companyOf, parseBoard, SAIL_BAY, type RawMap } from '../core/board';
 import { pack } from '../core/date';
 import { Game } from '../core/game';
 import { saveGame } from '../core/save';
@@ -39,6 +39,71 @@ describe('rule values', () => {
   it('bad or missing values fall back to the defaults', () => {
     expect(cleanRules(undefined)).toEqual(DEFAULT_RULES);
     expect(cleanRules({ fundIndex: 9, traffic: -1, landLimitIndex: 1.5, daysLimitIndex: '2', victoryIndex: 3 })).toEqual({ ...DEFAULT_RULES, victoryIndex: 3 });
+  });
+});
+
+describe('三帆灣', () => {
+  const board = parseBoard(JSON.parse(readFileSync(new URL('./maps/sail-bay.json', import.meta.url), 'utf8')) as RawMap);
+
+  it('has one continuous loop with the buildings, services and plots on it', () => {
+    expect(board.mapId).toBe(SAIL_BAY);
+    expect(board.nodes).toHaveLength(48);
+    const refs = board.nodes.map(n => n.ref);
+    board.nodes.forEach((n, i) => {
+      expect(n.adjacent.filter(Boolean).sort()).toEqual([(i + 47) % 48 + 1, (i + 1) % 48 + 1].sort());
+      if (n.event === 14 || n.event === 15) expect(companyOf(board, n)?.category).toBe(n.event === 14 ? 7 : 10);
+    });
+    expect(board.nodes.map(n => n.event)).toEqual(expect.arrayContaining([2, 3, 4, 5, 9, 13, 14, 15, 16]));
+    expect(refs).toEqual(expect.arrayContaining([8001, 8002]));
+    expect(board.lands).toHaveLength(24);
+    expect(board.facilities).toHaveLength(4);
+    for (const l of board.lands) expect(refs).toContain(2000 + l.id);
+    for (const f of board.facilities) expect(refs.filter(r => r === 4000 + f.id)).toHaveLength(2);
+  });
+
+  it('splits the default fund evenly for computer seats and still allows 30-day games', async () => {
+    const host = room(0);
+    await host.create(String(SAIL_BAY), false);
+    host.setRules({ daysLimitIndex: 5 });
+    const game = new Game(startMsg(host, 3, pack(2026, 12, 30), 1).settings, board);
+    expect(game.daysLimit).toBe(30);
+    expect(game.players.filter(p => !p.human)).toHaveLength(2);
+    for (const p of game.players) expect([p.cash, p.bank]).toEqual([50000, 50000]);
+  });
+
+  it('lets the host choose 15萬 and starts each seat with 7.5萬 in each account', async () => {
+    const host = room(0), guest = room(3);
+    const code = await host.create(String(SAIL_BAY), false);
+    await guest.join(code);
+    host.setRules({ fundIndex: RULE_ITEMS.fundIndex.indexOf('15萬') });
+    await settle();
+    expect(FUNDS[guest.rules.fundIndex]).toBe(150000);
+    const game = new Game(startMsg(host, 3, pack(2026, 12, 30), 1).settings, board);
+    for (const p of game.players) expect([p.cash, p.bank]).toEqual([75000, 75000]);
+  });
+
+  it('sends the quick settings to three players and settles by wealth on day 60', async () => {
+    const [host, a, b] = [0, 3, 4].map(character => new Room({ name: `p${character}`, character }, '1.4.2'));
+    open.push(host, a, b);
+    const code = await host.create(String(SAIL_BAY), false);
+    await a.join(code); await b.join(code); await settle();
+    expect(a.rules).toEqual(host.rules);
+    expect(b.rules).toEqual(host.rules);
+    const start = startMsg(host, 3, pack(2026, 12, 30), 1);
+    const game = new Game(start.settings, board);
+    expect(game.players.filter(p => p.human)).toHaveLength(3);
+    expect([game.fund, game.daysLimit, game.pace, game.stocks.stocks.length]).toEqual([100000, 60, 2, 12]);
+    for (const p of game.players) expect([p.cash, p.bank]).toEqual([50000, 50000]);
+    game.animation = false;
+    for (const p of game.players) p.autopilot = true;
+    const run = game.run();
+    for (let step = run.next(); !step.done && !game.over && game.daysElapsed <= 60; ) {
+      step = run.next('ask' in step.value ? 0 : undefined);
+    }
+    expect(game.daysElapsed).toBe(60);
+    const wealth = game.players.map(p => game.wealth(p));
+    expect(game.over?.winner).toBe(wealth.indexOf(Math.max(...wealth)));
+    expect(game.board.lands.some(l => l.owner)).toBe(true);
   });
 });
 
@@ -74,13 +139,13 @@ describe('the rules in a room (mocked PeerJS)', () => {
     expect(g.rules.challenge).toBe(2);
     let got: StartMsg | null = null;
     g.onStart = s => { got = s; };
-    host.start(startMsg(host, 8, pack(2026, 10, 29), 99));
+    host.start(startMsg(host, 8, pack(2026, 10, 29), 99)); // Even an oversized fill request must stop at four.
     await settle();
     expect(got!.settings.challenge).toBeUndefined();
     expect(got!.settings.monthTasks).toBe(2);
     expect(got!.settings).toMatchObject({ daysLimitIndex: 3, victoryIndex: 2, party: true });
     expect(got!.settings).not.toHaveProperty('turnSec');
-    expect(got!.settings.players.length).toBe(8);
+    expect(got!.settings.players.length).toBe(4);
   });
 
   it("the host's changes reach the guests live and a later joiner; a guest can't change them", async () => {
@@ -214,13 +279,13 @@ describe('自訂規則 in a room (the user 2026-11-28: 單機聯機都可以做)
   });
 });
 
-// 協同作戰 (the user 2026-11-28: 「2個玩家對6個電腦，或者1個玩家對3個電腦…反正最大8個人」): the host's switch and number of
+// 協同作戰: the host's switch and number of
 // computers reach every phone and the game's settings; not in a room with an older phone, nor 即時制 nor 大富翁城
 describe('協同作戰 in a room', () => {
   const vroom = (character: number, ver = '1.3.1') => { const r = new Room({ name: `p${character}`, character }, ver); open.push(r); return r; };
-  it('cleans what comes in: 1..7 computers; with it no 途中加入', () => {
+  it('cleans what comes in: 1..3 computers; with it no 途中加入', () => {
     expect(cleanRules({ ...DEFAULT_RULES, coop: 3 }).coop).toBe(3);
-    for (const v of [0, 8, -1, '2', 1.5]) expect('coop' in cleanRules({ ...DEFAULT_RULES, coop: v })).toBe(false);
+    for (const v of [0, 4, 8, -1, '2', 1.5]) expect('coop' in cleanRules({ ...DEFAULT_RULES, coop: v })).toBe(false);
     expect(cleanRules({ ...DEFAULT_RULES, dropIn: 1, coop: 2 }).dropIn).toBe(0);
     expect(cleanRules({ ...DEFAULT_RULES, dropIn: 1 }).dropIn).toBe(1);
   });
@@ -230,21 +295,21 @@ describe('協同作戰 in a room', () => {
     const code = await host.create('2', false);
     const a = vroom(3);
     await a.join(code); await settle();
-    host.setRules({ coop: 5, dropIn: 1 });
+    host.setRules({ coop: 3, dropIn: 1 });
     await settle();
-    expect(a.rules.coop).toBe(5);
+    expect(a.rules.coop).toBe(3);
     expect(a.rules.dropIn).toBe(0);
-    expect(coopCpus(a)).toBe(5);
+    expect(coopCpus(a)).toBe(2);
     const got = new Map<Room, GameSettings>();
     for (const r of [host, a]) r.onStart = s => { got.set(r, s.settings); };
-    host.start(startMsg(host, 4, pack(2026, 11, 28), 31)); // (空位 says 4: 協同作戰's number wins)
+    host.start(startMsg(host, 0, pack(2026, 11, 28), 31)); // Only two seats remain for computers.
     await settle();
     const s = got.get(host)!;
     expect(got.get(a)).toEqual(s);
     expect(s.coop).toBe(true);
     expect(s.dropIn).toBeUndefined();
-    expect(s.players.map(p => p.human)).toEqual([true, true, false, false, false, false, false]);
-    expect(new Set(s.players.map(p => p.character)).size).toBe(7);
+    expect(s.players.map(p => p.human)).toEqual([true, true, false, false]);
+    expect(new Set(s.players.map(p => p.character)).size).toBe(4);
     expect(s).not.toHaveProperty('rules');
     // the game every phone plays has the two sides
     const mapFile2 = fileURLToPath(new URL('../../../editor/site/assets/map-2.json', import.meta.url));
@@ -252,7 +317,7 @@ describe('協同作戰 in a room', () => {
       const g = new Game(s, parseBoard(JSON.parse(readFileSync(mapFile2, 'utf8')) as RawMap));
       expect(g.coop).toBe(true);
       expect(g.teammates(0, 1)).toBe(true);
-      expect(g.teammates(2, 6)).toBe(true);
+      expect(g.teammates(2, 3)).toBe(true);
       expect(g.teammates(1, 2)).toBe(false);
       // 換地圖: the same sides on the next map, none on 大富翁城
       host.started = { settings: s, seats: {} };
@@ -279,13 +344,13 @@ describe('協同作戰 in a room', () => {
     expect(s.players.length).toBe(4);
   });
 
-  it('one player against computers; never more than eight in all', async () => {
+  it('one player against computers; never more than four in all', async () => {
     const host = vroom(0);
     await host.create('2', false);
-    host.setRules({ coop: 7 });
-    expect(coopCpus(host)).toBe(7);
+    host.setRules({ coop: 3 });
+    expect(coopCpus(host)).toBe(3);
     const s = startMsg(host, 0, pack(2026, 11, 28), 8).settings;
-    expect(s.players.length).toBe(8);
+    expect(s.players.length).toBe(4);
     expect(s.players.filter(p => p.human).length).toBe(1);
     expect(s.coop).toBe(true);
   });

@@ -333,7 +333,13 @@ export class Tools {
     // 大富豪模式 (docs/rules/17 §7): only this city rewinds; players elsewhere, the calendar and the nationwide
     // market keep going.
     const world = !!g.world;
-    s.players.forEach((q, i) => { if (!world || (g.here(g.players[i]) && g.here(q))) Object.assign(g.players[i], deepClone(q, keep)); });
+    s.players.forEach((q, i) => {
+      const player = g.players[i];
+      if (world && !(g.here(player) && g.here(q))) return;
+      // An older snapshot can predate a bet. Restore its cash and ticket together.
+      Object.assign(player, { horseTicket: undefined, rouletteDay: undefined, blackjackDay: undefined }, deepClone(q, keep));
+      if (world && player.horseTicket && player.horseTicket.day <= g.daysElapsed) delete player.horseTicket;
+    });
     const back = (into: unknown[], from: unknown[]) => from.forEach((r, i) => Object.assign(into[i] as object, deepClone(r, keep)));
     back(g.board.lands, s.lands);
     back(g.board.facilities, s.facilities);
@@ -434,19 +440,22 @@ export class Tools {
 
   // ---------------------------------------------------------------- using tools (05 §2.5, §3)
 
+  heldOptions(p: Player, without: number[] = []): Option[] {
+    const options: Option[] = [...TOOLS, ...(this.g.world ? TYCOON_TOOLS : []), ...(this.g.rules?.extraTools ?? [])].filter(t => p.tools[t.id - 1] > 0 && !without.includes(t.id))
+      .map(t => ({ label: t.name, value: t.id, detail: `×${p.tools[t.id - 1]}`, icon: toolIcon(t.id), ...((t as { short?: string }).short ? { hint: (t as { short?: string }).short } : {}) }));
+    const v = p.traffic;
+    if (v === 1 || v === 2) options.push({ label: '下車', value: 99, icon: { archive: 'Panel', id: 11, frame: v === 1 ? 15 : 16 } });
+    return options;
+  }
+
   /** Human picks and uses a tool from the turn menu (05 §2.5-§2.6): one success per opening of the panel. */
-  *humanUse(p: Player, without: number[] = []): Flow {
+  *humanUse(p: Player, without: number[] = [], quickId?: number): Flow {
     for (;;) {
-      // The held tools packed in tool order, each with its icon Panel#11.(id+1) and count (09 §7.3).
-      const options: Option[] = [...TOOLS, ...(this.g.world ? TYCOON_TOOLS : []), ...(this.g.rules?.extraTools ?? [])].filter(t => p.tools[t.id - 1] > 0 && !without.includes(t.id))
-        .map(t => ({ label: t.name, value: t.id, detail: `×${p.tools[t.id - 1]}`, icon: toolIcon(t.id), ...((t as { short?: string }).short ? { hint: (t as { short?: string }).short } : {}) }));
-      const v = p.traffic;
-      if (v === 1 || v === 2) options.push({ label: '下車', value: 99, icon: { archive: 'Panel', id: 11, frame: v === 1 ? 15 : 16 } });
-      const a = Number(yield ask({ t: 'choose', p: p.id, title: '道具', options, cancellable: true, layout: 'tiles' }));
-      if (a === 99 && (v === 1 || v === 2)) { this.getOff(p); yield { t: 'fx', kind: 'get-off', p: p.id }; return; }
-      const extra = this.g.rules?.extraTools?.some(t => t.id === a) ?? false;
-      if (!(extra || (a >= 1 && a <= (this.g.world ? 16 : 13))) || !(p.tools[a - 1] > 0)) return;
-      if (yield* this.use(p, a)) return;
+      const options = this.heldOptions(p, without);
+      const a = quickId ?? Number(yield ask({ t: 'choose', p: p.id, title: '道具', options, cancellable: true, layout: 'tiles' }));
+      if (!options.some(o => o.value === a)) return;
+      if (a === 99) { this.getOff(p); yield { t: 'fx', kind: 'get-off', p: p.id }; return; }
+      if ((yield* this.use(p, a)) || quickId !== undefined) return;
     }
   }
 

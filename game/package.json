@@ -1,12 +1,14 @@
 {
   "name": "rich4-remake",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.2-lan.1",
   "type": "module",
   "description": "High-resolution remake of Rich4 (大富翁4) following the original rules; assets come from the player's own copy.",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "lan": "node scripts/lan.mjs",
+    "package:lan": "tsc --noEmit && node scripts/package-lan.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "assets": "node scripts/link-assets.mjs",
@@ -18,9 +20,11 @@
   "devDependencies": {
     "@capacitor/cli": "7.6.9",
     "@types/node": "^22.18.11",
+    "sirv": "^3.0.2",
     "typescript": "5.9.3",
     "vite": "7.1.12",
-    "vitest": "3.2.4"
+    "vitest": "3.2.4",
+    "ws": "^8.23.4"
   },
   "dependencies": {
     "@capacitor/android": "7.6.9",

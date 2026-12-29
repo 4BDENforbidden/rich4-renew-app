@@ -3,7 +3,7 @@
  * in the original order. Subsystems live in ./modules and are called at the original moments.
  * Turn flow is a generator: it yields events for the screen and questions for human players.
  */
-import { companyOf, facilityOf, landOf, nodeById, type Board, type BoardNode, type Company, type Facility, type Land } from './board';
+import { companyOf, facilityOf, landOf, nodeById, SAIL_BAY, type Board, type BoardNode, type Company, type Facility, type Land } from './board';
 import { CHARACTERS, playerName } from './characters';
 import { addDays, addMonths, daysBetween, day as dayOf, lunarEve, lunarNewYearEve, month as monthOf, nextDay, weekday, type PackedDate } from './date';
 import { ask, type Flow } from './flow';
@@ -12,6 +12,7 @@ import { Rng, daySeed } from './rng';
 import { BlackMarket } from './modules/blackmarket';
 import { Forks, type ForkWalk } from './modules/forks';
 import { Cards } from './modules/cards';
+import { casinoMenu, horseRace } from './modules/club';
 import { Events } from './modules/events';
 import { OBJ, Objects } from './modules/objects';
 import { Places } from './modules/places';
@@ -560,10 +561,11 @@ export class Game {
     this.date = settings.startDate;
     this.daysLimit = DAY_LIMITS[settings.daysLimitIndex];
     this.victoryTarget = VICTORY_MULTIPLES[settings.victoryIndex] * this.fund;
-    // New game (docs/rules/01 §2.3): humans split the fund in half, computers by their cash ratio.
+    // 三帆灣 gives computer seats the same opening split as humans.
     this.players = link ? link.players : settings.players.map((s, id): Player => {
       const ch = CHARACTERS[s.character];
-      const cash = s.keep ? s.keep.cash : s.human ? Math.trunc(this.fund / 2) : Math.trunc((ch.cashRatio * this.fund) / 100);
+      const cashRatio = s.human || settings.mapId === SAIL_BAY ? 50 : ch.cashRatio;
+      const cash = s.keep?.cash ?? Math.trunc((cashRatio * this.fund) / 100);
       return {
         id, character: s.character, human: s.human, whoPlays: 0, autopilot: false, bankrupt: false, placed: false,
         node: 0, lastNode: 0, dir: 0, traffic: settings.traffic, dice: settings.traffic + 1,
@@ -1271,6 +1273,7 @@ export class Game {
     const { date, newMonth } = nextDay(this.date);
     this.date = date;
     this.daysElapsed += 1;
+    yield* horseRace(this);
     this.stats?.newDay(this.players, p => this.wealth(p), [this.board], this.daysElapsed);
     yield { t: 'day', date, newMonth };
     this.challengeTracker?.newDay();
@@ -1604,12 +1607,13 @@ export class Game {
         const fullSpeed = this.rules?.fullSpeedOffered?.(this, p);   // 盛世起航: the sail's 全速前進
         const a = (yield ask({ t: 'turn', p: p.id, maxDice, canUseCard: p.cards.length > 0, canUseTool: p.tools.some(Boolean), ...(fullSpeed ? { fullSpeed } : {}) })) as TurnAnswer | undefined;
         // 派對模式: a late answer to an earlier question (a player dropped: 「Cannot use 'in' operator」, room 6425) asks again.
-        if (typeof a === 'number') continue;
+        if (a != null && typeof a !== 'object') continue;
         if (!a || 'dice' in a) { if (a?.dice) p.dice = Math.max(1, Math.min(maxDice, a.dice)); this.rules?.turnAnswered?.(this, p, a); break; }
         if ((a.action === 'card' || a.action === 'tool') && this.isBeggar(p)) yield* this.say(p.id, '卡片和道具先存著，東山再起之後才能用');
         else if (a.action === 'nav') { if (this.rules?.turnNav) yield* this.rules.turnNav(this, p, String(a.to ?? '')); }
-        else if (a.action === 'card') yield* this.cards.humanUse(p);
-        else if (a.action === 'tool') yield* this.tools.humanUse(p);
+        else if (a.action === 'card') yield* this.cards.humanUse(p, a.id);
+        else if (a.action === 'tool') yield* this.tools.humanUse(p, [], a.id);
+        else if (a.action === 'casino') yield* casinoMenu(this, p);
         // Leaving the stock screen or the trade board checks for a new bank operator (rich4_ui_stock.asm:3043,
         // rich4_ui_sale.asm:5627).
         else if ((a.action === 'stock' || a.action === 'trade') && this.isBeggar(p)) yield* this.say(p.id, '乞丐不能買賣股票和地產');

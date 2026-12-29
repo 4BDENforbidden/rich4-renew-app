@@ -1,7 +1,7 @@
 /**
  * 派對模式's screens (v0.5.0, the user 2026-10-19): 「建立房間」 (私享: a room code for friends; 共享: also listed in
  * 「尋找夥伴」), 「進入房間」 (type the code), 「尋找夥伴」 (the shared rooms). The room shows its code, the players
- * (tap your face to change character), the map, computers to fill up to four or eight (at most eight players), and the host's 「開始遊戲」. The game
+ * (tap your face to change character), the map, computers to fill seats, and the host's 「開始遊戲」. The game
  * itself runs in main.ts with the room (party-net.ts: lockstep answers).
  */
 import { findCountry, flagHtml, myCountry } from './region-flag';
@@ -19,12 +19,13 @@ import { persist } from './keepsake';
 import { RT_LENGTHS, rtMapOk } from '../core/realtime';
 import { pingText, rowGrade } from './party-hud';
 import { headLine, inParty, lastHeadCount, onHeadCount, type HeadCount } from './party-presence';
-import { directLine, lanHost, netConfig, setDirectLine, useLan, useServer } from './net-peer';
+import { directLine, lanBuild, lanHost, netConfig, setDirectLine, useLan, useServer } from './net-peer';
 import { checkPass, serverPass, setServerPass, crowded, favServers, findRoomServer, forgetServer, myName, myServers, copyText, normAddr, openOutside, orderServers, probe, publicServers, publish, rememberServer, REPORT_NOTE_MAX, REPORT_REASONS, reportServer, serverSupported, serverTicker, toggleFav, whereOf, type Pings, type PublicServer, type ReportReason, type ServerInfo } from './private-server';
 import { bannerSrc, socialUrl, tickerHtml, type Ticker, checkInbox, clockOf, dateOf, eventWhen, fetchNews, inbox, markRead, signUp, watchInbox, type News } from './private-server-news';
 import { bars, grade } from './party-hud';
 import { findLan, lanSupported, type LanServer } from './lan-find';
 import { gameStart, setReportName, watchErrors } from './party-report';
+import { SAIL_BAY } from '../core/board';
 import { RULE_ITEMS, RULE_LABELS } from './rule-options';
 import { roomLevel, sameVersion, verOf } from './party-version';
 import { inlineChat } from './party-chat';
@@ -217,7 +218,7 @@ export function openParty(d: PartyDeps): void {
         <button class="candy opt" data-a="join">進入房間<small>輸入朋友的房間碼</small></button>
         <button class="candy opt" data-a="find">遊戲大廳<small>看看大家開的房間，加入一起玩</small></button>
       </div>
-      ${netConfig.lan ? `<div class="pt-line">${sv ? `<button class="chip" data-a="srvpage">公告／活動／私信${inbox(sv.addr).unread ? `<i class="pt-tag mail">${inbox(sv.addr).unread}</i>` : ''}</button>` : ''}<button class="chip" data-a="internet">${sv ? '離開私服，回到官方聯機' : '回到網路聯機'}</button></div>` : `<div class="pt-line"><span>聯機線路</span><button class="chip${directLine() ? '' : ' on'}" data-line="1">線路一</button><button class="chip${directLine() ? ' on' : ''}" data-line="2">線路二</button><small>卡頓或常斷線時可以換一條</small></div>`}
+      ${lanBuild ? `<p class="pt-note">朋友用瀏覽器開啟同一網址，輸入房間碼加入</p>` : netConfig.lan ? `<div class="pt-line">${sv ? `<button class="chip" data-a="srvpage">公告／活動／私信${inbox(sv.addr).unread ? `<i class="pt-tag mail">${inbox(sv.addr).unread}</i>` : ''}</button>` : ''}<button class="chip" data-a="internet">${sv ? '離開私服，回到官方聯機' : '回到網路聯機'}</button></div>` : `<div class="pt-line"><span>聯機線路</span><button class="chip${directLine() ? '' : ' on'}" data-line="1">線路一</button><button class="chip${directLine() ? ' on' : ''}" data-line="2">線路二</button><small>卡頓或常斷線時可以換一條</small></div>`}
       <div class="choices"><button class="candy ghost" data-a="back">返回</button></div>
       <p class="pt-note">終於可以聯機了，但你還能找到之前和你一起玩的朋友嗎？</p>`);
   }
@@ -274,8 +275,9 @@ export function openParty(d: PartyDeps): void {
 
   function roomView(r: Room) {
     inParty('room');
-    /** Computers up to this many players (4 or 8), or 0: players only. */
-    let fill = 4;
+    /** Computers up to this many players, or 0 for humans only. */
+    const fillOptions = Number(r.map) === SAIL_BAY ? [3, ROOM_MAX] : [ROOM_MAX];
+    let fill = fillOptions[0];
     /** 自訂規則's window while open (a guest's follows the host). */
     let crWin: { update(c: import('./custom-rules').CustomRules): void } | null = null;
     show(r.shared ? '共享房間' : '私享房間', `<div class="pt-dyn"></div>
@@ -347,8 +349,8 @@ export function openParty(d: PartyDeps): void {
       const host = r.members[0]?.id === r.myId;
       const mine = r.members.find(m => m.id === r.myId);
       if (mine) nick.placeholder = CHARACTERS[mine.character].name;
-      if (fill && fill <= r.members.length) fill = fill === 4 ? 0 : fill; // 補滿4人 with four players already: players only
-      if (r.rules.dropIn && !rtRoom(r) && !fill && r.members.length < 4) fill = 4; // 途中加入: computers keep the seats for whoever comes
+      if (fill <= r.members.length) fill = 0;
+      if (r.rules.dropIn && !rtRoom(r) && !fill && r.members.length < ROOM_MAX) fill = fillOptions.find(n => n > r.members.length)!; // 途中加入: reserve a computer seat
       // 協同作戰: the room's number of computers, the two sides told apart
       const co = coopCpus(r), coMax = ROOM_MAX - r.members.length;
       const cpuSeats = co || (fill ? Math.max(0, fill - r.members.length) : 0);
@@ -359,7 +361,7 @@ export function openParty(d: PartyDeps): void {
         ${netConfig.lan && lanHost.urls.length && host ? `<div class="pt-lanqr"><small>同一個 Wi-Fi 的朋友打開大富翁4 App，派對模式 →「局域網房間」就搜得到這個房間<br><em>搜不到時手動輸入地址 <span>${esc(lanHost.urls[0].replace('http://', ''))}</span></em></small></div>` : ''}
         ${coopSwitch(r, host)}
         ${co ? `<div class="pt-sides"><b class="h">玩家隊 ${r.members.length} 人</b><i>對</i><b class="c">電腦隊 ${co} 台</b></div>` : ''}
-        <div class="pt-seats${seats.length > 4 ? " many" : ""}${co ? ' coop' : ''}">${seats.map((x, i) => {
+        <div class="pt-seats${co ? ' coop' : ''}">${seats.map((x, i) => {
           if (!x.m) return `<div class="pt-seat cpu${co ? ' side-c' : ''}"><span>電腦</span></div>`;
           const me = x.m.id === r.myId, votes = r.votes.get(x.m.id), voted = votes?.has(r.myId);
           return `<div class="pt-seat${me ? ' me' : ''}${co ? ' side-h' : ''}" ${me ? 'data-a="char"' : `data-who="${esc(x.m.id)}"`}><img src="${face(x.m.character)}" alt=""><b>${flagHtml(x.m)}${esc(x.m.name)}</b>
@@ -370,7 +372,7 @@ export function openParty(d: PartyDeps): void {
         <div class="pt-mapline">${(src => src ? `<img src="${src}" alt="">` : '')(mapThumb(r.map))}<span>地圖</span><b>${esc(mapName(r.map))}</b></div></div>
         <div class="pt-half">${rulesHtml(r.rules, host, rtRoom(r), seaMap(r.map))}
         ${co ? choiceRow('電腦人數', Array.from({ length: coMax }, (_, k) => ({ v: k + 1, text: `${k + 1}` })), co, host, 'cn')
-          : host ? choiceRow('電腦補位', [...(r.members.length < 4 ? [{ v: 4, text: '補滿4人' }] : []), { v: 8, text: '補滿8人' }, ...(r.rules.dropIn ? [] : [{ v: 0, text: '不要電腦' }])], fill, true, 'fill') : ''}
+          : host && coMax > 0 ? choiceRow('電腦補位', [...fillOptions.filter(v => v > r.members.length).map(v => ({ v, text: `補滿${v}人` })), ...(r.rules.dropIn ? [] : [{ v: 0, text: '不要電腦' }])], fill, true, 'fill') : ''}
         ${rtMapOk(Number(r.map)) ? choiceRow('玩法', [{ v: 0, text: '回合制' }, { v: 1, text: '即時制（測試版）' }], r.rules.realtime, host, 'rt', r.rules.realtime ? ' hot on' : ' hot') : ''}
         ${rtRoom(r) ? choiceRow('對局時間', RT_LENGTHS.map((m, v) => ({ v, text: m ? `${m} 分鐘` : '無限制' })), r.rules.rtLen, host, 'rl') : co ? '' : choiceRow('途中加入', [{ v: 0, text: '關' }, { v: 1, text: '開（可先開始）' }], r.rules.dropIn, host, 'di', r.rules.dropIn ? ' hot on' : ' hot')}
         ${choiceRow('電腦難度', AI_LEVELS.map((text, v) => ({ v, text })), r.rules.aiLevel, host, 'ai')}
@@ -467,7 +469,7 @@ export function openParty(d: PartyDeps): void {
         const why = coopNo(r);
         if (why && cov === '1') { audio.ui('error'); void uiAlert(why); return; }
         audio.ui('click');
-        r.setRules({ coop: cov === '1' ? r.rules.coop ?? Math.max(1, Math.min(4 - r.members.length, ROOM_MAX - r.members.length)) : undefined });
+        r.setRules({ coop: cov === '1' ? r.rules.coop ?? (ROOM_MAX - r.members.length) : undefined });
         return;
       }
       const cn = t.closest<HTMLElement>('[data-cn]')?.dataset.cn;

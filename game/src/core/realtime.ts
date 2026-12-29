@@ -226,15 +226,15 @@ export class Realtime {
    * p opens a card, a tool or the market outside their own turn menu (the user 2026-11-07: cards at any time, 5 s
    * between two). Returns 0 when it opened, else the ms to wait (Infinity: not now — already open, out of the game).
    */
-  act(p: number, kind: 'card' | 'tool' | 'stock'): number {
+  act(p: number, kind: 'card' | 'tool' | 'stock', id?: number): number {
     const g = this.g, q = g.players[p], side = this.sides[p];
     if (!q || q.bankrupt || !q.placed || side.flow || g.over) return Infinity;
     if (kind !== 'stock' && this.now < this.cardReady[p]) return this.cardReady[p] - this.now;
     const before = q.cards.length + q.tools.reduce((a, b) => a + b, 0);
     side.ctx.current = p;
     side.flow = (function* (): Flow {
-      if (kind === 'card') yield* g.cards.humanUse(q);
-      else if (kind === 'tool') yield* g.tools.humanUse(q, [8]); // 遙控骰子 only when rolling (the user)
+      if (kind === 'card') yield* g.cards.humanUse(q, id);
+      else if (kind === 'tool') yield* g.tools.humanUse(q, [8], id); // 遙控骰子 only when rolling (the user)
       else { yield* g.stocks.humanMarket(q); if (!g.over) yield* g.financeRecall(); }
     })();
     side.started = this.now;

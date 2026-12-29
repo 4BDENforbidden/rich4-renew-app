@@ -1140,25 +1140,6 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 /* a short landscape screen: the standings a size smaller */
 @media (max-height: 400px) { .rt-rk { font-size: 11px; grid-template-columns: 9px 20px auto; } .rt-face, .rt-rk img { width: 20px; height: 20px; } .rt-rk b { font-size: 10.5px; min-width: 44px; } .rt-rk b small { font-size: 8.5px; } .rt-alerts { right: 112px; } }
 
-/* 即時制's quick drawers (ui/rt-quick.ts): 卡片 on the left edge, 道具 on the right, the first ten each */
-.rt-quick { position: absolute; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; align-items: center; gap: 4px; pointer-events: none; }
-.rt-quick.left { left: 0; }
-.rt-quick.right { right: 0; flex-direction: row-reverse; }
-.rt-quick-tab { pointer-events: auto; writing-mode: vertical-rl; padding: 8px 4px; border: 0; background: rgba(8, 16, 48, .72); color: #ffe14a; font-size: 12px; font-weight: 800; letter-spacing: 2px; }
-.rt-quick-tab i { font-style: normal; margin-top: 3px; display: inline-block; transition: transform .15s; }
-.rt-quick.left .rt-quick-tab { border-radius: 0 10px 10px 0; }
-.rt-quick.right .rt-quick-tab { border-radius: 10px 0 0 10px; }
-.rt-quick.open .rt-quick-tab i { transform: rotate(180deg); }
-.rt-quick-list { display: none; pointer-events: auto; grid-template-columns: repeat(2, 54px); gap: 4px; padding: 5px; border-radius: 10px; background: rgba(8, 16, 48, .78); max-height: calc(100vh - 140px); overflow-y: auto; }
-.rt-quick.open .rt-quick-list { display: grid; }
-.rt-quick-list button { position: relative; display: grid; justify-items: center; gap: 1px; padding: 3px 2px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; }
-.rt-quick-list button:active { background: rgba(255, 225, 74, .4); }
-.rt-quick-list img { width: 30px; height: 30px; object-fit: contain; }
-.rt-quick-list span { font-size: 9.5px; line-height: 1.1; white-space: nowrap; max-width: 52px; overflow: hidden; text-overflow: ellipsis; }
-.rt-quick-list em { position: absolute; right: 2px; top: 1px; font-style: normal; font-size: 9px; color: #ffe14a; }
-.rt-quick-list p { grid-column: 1 / -1; margin: 6px 10px; color: #ccd; font-size: 12px; }
-.stage.picking .rt-quick { display: none; }
-@media (max-height: 400px) { .rt-quick-list { grid-template-columns: repeat(3, 48px); gap: 3px; padding: 4px; } .rt-quick-list img { width: 24px; height: 24px; } .rt-quick-list span { font-size: 8.5px; max-width: 46px; } }
 /* the game's own message boxes (dialog.ts) */
 .ui-dialog { z-index: 400; }
 /* (a long text scrolls inside the box: its buttons stay on screen however short it is — landscape phones, 排行榜's 怎麼算分) */

@@ -124,8 +124,9 @@ export interface MapSwitches {
   noBlackMarket?: boolean;
 }
 
-export const FUNDS = [300000, 200000, 100000, 50000, 30000, 10000];
-export const DAY_LIMITS = [0, 730, 365, 182, 91, 30];
+// Keep the existing indices for saved games and replays.
+export const FUNDS = [300000, 200000, 100000, 50000, 30000, 10000, 150000];
+export const DAY_LIMITS = [0, 730, 365, 182, 91, 30, 60];
 export const VICTORY_MULTIPLES = [0, 100, 50, 10, 5, 3];
 /** 土地權限 in months (0 = unlimited): 無限期/二年/一年/六個月/三個月/一個月. */
 /** 遊戲節奏 (GameSettings.pace, core/game.ts PACE). */
@@ -208,6 +209,9 @@ export interface Player {
   tools: number[];
   /** Card ids in hand, up to 15, in the order received. */
   cards: number[];
+  rouletteDay?: number;
+  blackjackDay?: number;
+  horseTicket?: { day: number; horse: number; stake: number };
   /** 大富豪模式 (docs/rules/17): index of the world city the player is in; missing in a normal game. */
   map?: number;
   /** 大富豪模式: on the way to city `to` (one turn 在路上), arriving on its station / airport square. */
@@ -241,6 +245,8 @@ export interface StockOrder {
 
 /** Questions the engine asks a human player; computer players are answered by the AI rules. */
 export type Ask =
+  | { t: 'casino-menu'; p: number; day: number }
+  | { t: 'blackjack'; p: number; player: number[]; up: number; stake: number; canDouble: boolean }
   | { t: 'turn'; p: number; maxDice: number; canUseCard: boolean; canUseTool: boolean; /** 盛世起航: the sail's 全速前進 switch is offered */ fullSpeed?: boolean }
   /** 派對模式: a human on 托管 at the start of their turn: 1 (取消托管) plays this turn by hand, anything else lets the computer. */
   | { t: 'auto-turn'; p: number }
@@ -315,11 +321,14 @@ export type Ask =
 export interface TravelOption { map: number; mapId: number; name: string; price: number; affordable: boolean; owned: number; rivals: number; landIndex?: number }
 
 /** Turn menu answer: throw the dice, or open one of the pre-departure actions. */
-export type TurnAnswer = { dice: number; /** 盛世起航's 全速前進 switch was on */ full?: boolean } | { action: 'card' | 'tool' | 'stock' | 'trade' | 'surrender' | 'autopilot' }
+export type TurnAnswer = { dice: number; /** 盛世起航's 全速前進 switch was on */ full?: boolean } | { action: 'stock' | 'trade' | 'surrender' | 'autopilot' | 'casino' }
+  | { action: 'card' | 'tool'; id?: number }
   /** 盛世起航's chart: the port to sail straight for ('' : the navigation off) */
   | { action: 'nav'; to: string };
 
 export type Answer =
+  | { game: 'roulette' | 'blackjack' | 'race'; stake: number; pick: number }
+  | 'hit' | 'stand' | 'double'
   | undefined
   | boolean
   | number

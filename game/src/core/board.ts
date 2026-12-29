@@ -4,6 +4,8 @@
  * per-level cost, so only the byte offsets confirmed in the rules documents are trusted here.
  */
 
+export const SAIL_BAY = 114;
+
 export interface BoardNode {
   id: number;
   x: number;

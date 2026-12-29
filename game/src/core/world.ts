@@ -19,6 +19,7 @@ import { track } from './challenge';
 import { Finale, FINALE_MAP } from './finale'; // 大富翁城, the finale (docs/rules/19)
 import { Game, type WorldHooks } from './game';
 import { deckSupply, tycoonPool } from './modules/cards';
+import { horseRace } from './modules/club';
 import { OBJ, OBJECT_NAMES } from './modules/objects';
 import { TYCOON_LABS } from './modules/tools';
 import { Rng, daySeed } from './rng';
@@ -1451,6 +1452,7 @@ export class World implements WorldHooks {
     this.date = date;
     this.daysElapsed += 1;
     for (const c of this.cities) { c.date = date; c.daysElapsed = this.daysElapsed; }
+    yield* horseRace(this.cities[0]);
     this.stats?.newDay(this.players, p => this.wealth(p), this.cities.map(c => c.board), this.daysElapsed);
     this.mask(this.view());
     yield { t: 'day', date, newMonth };

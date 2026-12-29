@@ -17,6 +17,8 @@ export function askDoing(s: Ask): string {
   }
   switch (s.t) {
     case 'turn': return '正在想下一步';
+    case 'casino-menu': return '正在賭場選擇遊戲';
+    case 'blackjack': return '正在玩黑傑克';
     case 'yesno': return YESNO[s.kind] ?? '正在考慮';
     case 'facility-type': return '正在選要蓋的設施';
     case 'bank': return s.counter ? '正在銀行櫃檯' : '正在用提款機';

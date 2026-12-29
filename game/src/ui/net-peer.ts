@@ -75,7 +75,9 @@ export function useServer(addr: string, name: string, pw = '') {
  * 私服 passwords); 局域網房間 is never kept.
  */
 const MODE_KEY = 'rich4.party.mode';
+export const lanBuild = import.meta.env.MODE === 'lan';
 (() => {
+  if (lanBuild) { useLan(location.host); return; }
   try {
     const m = JSON.parse(localStorage.getItem(MODE_KEY) || 'null') as { addr?: string; name?: string } | null;
     if (!m?.addr) return;

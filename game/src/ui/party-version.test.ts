@@ -137,13 +137,14 @@ describe('the handshake (mocked PeerJS)', () => {
     expect(old.members.length).toBe(1); // its connection closed: the old host drops it again
   });
 
-  it('a full room still says so', async () => {
+  it('accepts four players and tells the fifth that the room is full', async () => {
     const host = room('0.7.4', 0);
     const code = await host.create('2', false);
-    for (let k = 1; k < 8; k++) await room('0.7.4', k).join(code);
+    for (let k = 1; k < 4; k++) await room('0.7.4', k).join(code);
     await settle();
-    expect(host.members.length).toBe(8);
+    expect(host.members.length).toBe(4);
     await expect(room('0.7.4', 9).join(code)).rejects.toThrow('房間已滿');
+    expect(host.members.length).toBe(4);
   });
 
   it('host migration: the next player takes the room over; the others reconnect to it', async () => {

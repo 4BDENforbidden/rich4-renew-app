@@ -1,7 +1,10 @@
 /** Loads the locally linked game data and art (see scripts/link-assets.mjs). */
-import { parseBoard, type Board, type RawMap } from '../core/board';
+import { parseBoard, SAIL_BAY, type Board, type RawMap } from '../core/board';
 import type { CqLevels } from './chongqing';
 import { STOCK_TABLE, stockGroup } from '../core/modules/stocks';
+import bayData from './maps/sail-bay.json?url';
+import bayGround from './maps/sail-bay.webp';
+import bayThumb from './maps/sail-bay-card.webp';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets`;
 
@@ -75,12 +78,14 @@ export async function mapList(): Promise<MapInfo[]> {
   const short = (n: string) => n.replace(/^地[圖图]\s*\d+\s*[・·•‧]\s*/, '').replace(/主[題题]$/, '');
   const list: MapInfo[] = m.maps.map(x => ({ id: x.id, name: short(x.name), custom: false, kind: 'orig',
     thumbnail: postcards.includes(x.id) ? `${ASSETS}/maps/remake/orig-${x.id}-postcard.webp` : `${ASSETS}/maps/${x.thumbnail}` }));
+  // Keep the local board on the first page of both the room and 自製地圖.
+  list.splice(1, 0, { id: SAIL_BAY, name: '三帆灣・三人快局', custom: true, kind: 'custom', thumbnail: bayThumb, data: bayData, image: bayGround });
   // The remake's own maps (ids 8..999) are the 自製地圖 list (their `replaces` named the workshop map whose slot they took).
   try {
     const r = await json<{ maps: { id: number; name: string; thumbnail: string; data: string; image: string; replaces?: number[]; hidden?: boolean }[] }>(`${ASSETS}/maps/remake/index.json`);
     for (const x of r.maps) {
       // `hidden`: a map only 大富豪模式 uses (大富翁城, its finale, docs/rules/19) is known but not offered.
-      list.push({ id: x.id, name: x.name, thumbnail: `${ASSETS}/maps/${x.thumbnail}`, custom: true, kind: 'custom', data: x.data, image: x.image, ...(x.hidden ? { hidden: true } : {}) });
+      list.push({ id: x.id, name: x.name, thumbnail: `${ASSETS}/maps/${x.thumbnail}`, custom: true, kind: 'custom', data: `${ASSETS}/maps/${x.data}`, image: `${ASSETS}/maps/${x.image}`, ...(x.hidden ? { hidden: true } : {}) });
     }
   } catch { /* none installed */ }
   // Maps made in the workshop (editor/export_custom.py, ids from 1000): never offered any more, the 自製地圖 are the
@@ -182,16 +187,7 @@ async function padPics(urls: Record<number, string>): Promise<Record<number, HTM
 
 /** A map's 12 stock names (自訂規則's 股票 page): its own, else its group's; the map's data only, no pictures. */
 export async function mapStockNames(id: number): Promise<string[]> {
-  const mk = makerMaps.get(id);
-  let raw: RawMap;
-  if (mk) raw = mk.raw;
-  else {
-    let entry = known.find(m => m.id === id);
-    if (!entry && id >= 8 && id < 1000) { await mapList().catch(() => []); entry = known.find(m => m.id === id); }
-    const base = id >= 1000 ? `${ASSETS}/maps/custom/${id}` : `${ASSETS}/maps/map-${id}`;
-    raw = await json<RawMap>(entry?.data ? `${ASSETS}/maps/${entry.data}` : `${base}.json`);
-  }
-  const b = parseBoard(raw);
+  const b = parseBoard(await loadMapData(id));
   return b.stockNames?.length === 12 ? [...b.stockNames] : (STOCK_TABLE[stockGroup(b)] ?? STOCK_TABLE[0]).map(s => s.name);
 }
 
@@ -202,8 +198,8 @@ export async function loadMap(id: number): Promise<MapArt> {
   if (!entry && id >= 8 && id < 1000) { await mapList().catch(() => []); entry = known.find(m => m.id === id); }
   if (FULL_ONLY[id]) { await lookFull(); if (mapLacks(id)) throw new Error(fullOnlyMsg(entry?.name ?? '這張地圖')); }
   const base = id >= 1000 ? `${ASSETS}/maps/custom/${id}` : `${ASSETS}/maps/map-${id}`;
-  const data = entry?.data ? `${ASSETS}/maps/${entry.data}` : `${base}.json`;
-  const pic = entry?.image ? `${ASSETS}/maps/${entry.image}` : `${base}.png`;
+  const data = entry?.data ?? `${base}.json`;
+  const pic = entry?.image ?? `${base}.png`;
   const raw = await json<RawMap & { sprites?: MapSprites; decorations?: MapDecor[]; step_marks?: boolean; walkers?: [number, number][][]; levels?: CqLevels; reveal?: boolean }>(data);
   const lv = raw.levels;
   if (lv) {   // 重慶: the river island and the three plates
@@ -236,7 +232,7 @@ export async function loadMapData(id: number): Promise<RawMap & { tycoon?: unkno
   let entry = known.find(m => m.id === id);
   if (!entry && id >= 8 && id < 1000) { await mapList().catch(() => []); entry = known.find(m => m.id === id); }
   const base = id >= 1000 ? `${ASSETS}/maps/custom/${id}` : `${ASSETS}/maps/map-${id}`;
-  return json(entry?.data ? `${ASSETS}/maps/${entry.data}` : `${base}.json`);
+  return json(entry?.data ?? `${base}.json`);
 }
 
 /**

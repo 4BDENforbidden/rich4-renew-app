@@ -5,7 +5,7 @@
  * Prices, momentum and average costs are float32 like the original's `fstp dword` stores (03 §0 note):
  * every stored value goes through Math.fround, intermediate maths is double.
  */
-import type { Company } from '../board';
+import { SAIL_BAY, type Company } from '../board';
 import { ruleOn } from '../compat';
 import { day as dayOf, daysBetween, weekday } from '../date';
 import { CHARACTERS } from '../characters';
@@ -23,7 +23,7 @@ export const LEVERAGE = [2, 3, 5];
 export interface Position { id: number; p: number; slot: number; long: boolean; lev: number; shares: number; entry: number; margin: number }
 
 /** The official maps made in the map editor (exported as map files): their own companies link like a player's map's. */
-export const EDITOR_MADE_MAPS = new Set([110, 111, 112]);   // 長安, 清明上河, 盛世起航's 南京城 (its five companies had no shares to subscribe: 「餘股:0」, the user 2026-12-06)
+export const EDITOR_MADE_MAPS = new Set([110, 111, 112, SAIL_BAY]);   // 長安, 清明上河, 南京城, 三帆灣
 /**
  * A company whose shares are never on the market (the user 2026-12-06, 盛世起航's 龍江船廠: 「這個股票必須得到這個地方以後才能
  * 搶，就是你在那個交易所買不到…才能認購，而且每個人是限購的」): all ten thousand wait at its own building, 1,000 a visit,

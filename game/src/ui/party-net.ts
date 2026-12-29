@@ -18,9 +18,11 @@
  * room and every phone looking at the list connects to it, and when it goes another one takes the id over and the
  * rooms announce themselves again.
  */
-import type { GameSettings, SettleAnswer, SettleOpt, StockOrder } from '../core/types';
+import { DAY_LIMITS, FUNDS, type GameSettings, type SettleAnswer, type SettleOpt, type StockOrder } from '../core/types';
 import { LEVERAGE } from '../core/modules/stocks';
 import { LOCAL_DOING } from './party-doing';
+import { SAIL_BAY } from '../core/board';
+import { BAY_DEFAULTS } from './rule-options';
 import { cleanCc } from './region-flag';
 import { deviceId } from './party-presence';
 import { FINALE_MAP } from '../core/casino-rules';
@@ -38,8 +40,8 @@ import { hostMismatch, levelNote, partyVersion, refuseGuest, refuseLate, roomLev
 /** This app's version in 派對模式 (party-version.ts; null only when a dev test plays an old phone). */
 export const PARTY_VERSION = partyVersion();
 
-// v2 (2026-10-22): with the heartbeat (issue #4); phones of v1 have their own rooms and list.
-const PREFIX = 'rich4-party-v2-';
+// Separate rooms from the upstream client, which cannot replay casino or direct inventory actions.
+const PREFIX = 'rich4-party-club-';
 // v2 (2026-10-20): the list also counts private rooms and seekers; older versions keep their own list (v1).
 export const LOBBY = `${PREFIX}lobby-v2`;
 const roomId = (code: string) => `${PREFIX}room-${code}`;
@@ -74,8 +76,8 @@ export const NICK_MAX = 7;
 export const cleanNick = (s: unknown) => [...String(s ?? '').replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim()].slice(0, NICK_MAX).join('');
 /** The member's shown name: the nickname, else the character's. */
 const named = (m: Member) => { m.contact = cleanContact(m.contact); if (!m.contact) delete m.contact; m.nick = cleanNick(m.nick) || undefined; m.name = m.nick || CHARACTERS[m.character]?.name || '玩家'; return m; };
-/** Players in a room (the user 2026-10-19: eight; the game's NPCs come after them, core/game.ts npcBase). */
-export const ROOM_MAX = 8;
+/** Human and computer seats combined. Spectators do not take a seat. */
+export const ROOM_MAX = 4;
 
 /** A room in the list. `private`: a 私享 room counted only (its code is a random token, never shown or joinable). */
 export interface RoomInfo {
@@ -175,8 +177,7 @@ export const seaMap = (map: string | number): boolean => Number(map) === NANJING
 const SEA_RULES = { traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, noBeggar: true, noLiquidate: true } as const;
 /** 追加玩法 that mean nothing at sea (EXTRAS' bits: 乞丐復活, 破產清算). */
 export const SEA_NO_EXTRAS = 2 | 4;
-/** 協同作戰's computers at most (with one player: seven). */
-export const COOP_MAX = 7;
+export const COOP_MAX = ROOM_MAX - 1;
 /**
  * Why the room cannot play 協同作戰 now ('' it can): 即時制, 大富翁城, a phone without it, or no seat left for a computer.
  * `level`: the room's (party-version.ts roomLevel); `rt`: the room plays 即時制.
@@ -218,7 +219,7 @@ export function cleanRules(r: unknown): PartyRules {
   const at = (k: Exclude<keyof PartyRules, 'pace' | 'custom' | 'coop'>, n: number) => { const v = o[k]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? v as number : DEFAULT_RULES[k]; };
   // 協同作戰 has no 途中加入 (a joiner taking a computer's seat would change sides): the one turns the other off
   const coop = Number.isInteger(o.coop) && (o.coop as number) >= 1 && (o.coop as number) <= COOP_MAX ? { coop: o.coop as number } : {};
-  return { fundIndex: at('fundIndex', 6), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', 6), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: coop.coop ? 0 : at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}), ...coop, ...(o.custom ? (c => (customCount(c) ? { custom: c } : {}))(cleanCustom(o.custom)) : {}) };
+  return { fundIndex: at('fundIndex', FUNDS.length), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', DAY_LIMITS.length), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: coop.coop ? 0 : at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}), ...coop, ...(o.custom ? (c => (customCount(c) ? { custom: c } : {}))(cleanCustom(o.custom)) : {}) };
 }
 /** Host: the room's next game on `map` (換地圖): the same seats and rules, a new seed; `players` as they are now. */
 export function nextGameMsg(r: Room, players: GameSettings['players'], map: number, seed: number): StartMsg | null {
@@ -243,7 +244,7 @@ export function nextGameMsg(r: Room, players: GameSettings['players'], map: numb
 export interface StartMsg { settings: import('../core/types').GameSettings; seats: Record<string, number> }
 /**
  * Host: the game every phone plays — the room's players (seat = place in the list), computers up to `fill` players
- * (4 or 8; 0: none), the room's map and rules.
+ * (0: none), the room's map and rules.
  */
 /** The game's level (core/compat.ts): the oldest version among its phones. */
 const level = (r: Room) => { const l = roomLevel(r.members.map(m => m.ver)); return l ? { level: l } : {}; };
@@ -256,7 +257,7 @@ export function startMsg(r: Room, fill: number, startDate: number, seed: number)
   for (let i = pool.length - 1; i > 0; i--) { const j = pick.below(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   // 協同作戰: the room's number of computers (coopCpus), whatever `fill` says
   const co = coopCpus(r);
-  const cpus = co ? pool.slice(0, co) : fill ? pool.slice(0, Math.max(0, fill - r.members.length)) : [];
+  const cpus = pool.slice(0, co || Math.max(0, Math.min(fill, ROOM_MAX) - r.members.length));
   const players = [...r.members.map(m => ({ character: m.character, human: true, ...(m.nick ? { nick: m.nick } : {}) })), ...cpus.map(c => ({ character: c, human: false }))];
   // 挑戰模式 is the task cards and 獎勵卡 (docs/rules/30; never 大富翁城); the limits are the room's, not the game's.
   const { challenge, maxPing, turnSec, aiLevel, dropIn, realtime, rtLen, extras, pace, custom, coop, ...rules } = r.rules;
@@ -637,6 +638,7 @@ export class Room {
   /** Host: a new room; resolves with its code. */
   async create(map: string, shared: boolean): Promise<string> {
     this.map = map; this.shared = shared;
+    if (Number(map) === SAIL_BAY) Object.assign(this.rules, BAY_DEFAULTS, { turnSec: 1 });
     let peer: NetPeer | null = null;
     // 4 digits while they are easy to find free; when the room codes get crowded (the user 2026-11-04: what if there
     // are more than 10 000 rooms?), 5 and then 6 digits — 9 000 + 90 000 + 900 000 rooms open at once.
@@ -883,6 +885,12 @@ export class Room {
         // (issue #100: the old host back after the room passed on asks with the room's id — this host's own now; its
         // seat is the gone one, not this host's, which it used to take over)
         if (m.prev) { const was = m.prev === this.myId ? this.goneOf.get(m.prev) : m.prev; if (was) { this.rename(was, c.peer); if (was !== m.prev) this.goneOf.delete(m.prev); } }
+        if (this.members.length >= ROOM_MAX && !this.members.some(x => x.id === c.peer)) {
+          refused = true;
+          this.lastSeen.delete(c.peer);
+          c.send({ t: 'bye', why: `房間已滿（最多 ${ROOM_MAX} 人）` } satisfies Msg);
+          return;
+        }
         this.guests.set(c.peer, c);
         this.catchUp(c, m);
         if (this.started && m.have === undefined && m.prev && c.peer in this.started.seats) {
@@ -935,7 +943,6 @@ export class Room {
           return;
         }
         if (!this.members.some(x => x.id === c.peer)) {
-          if (this.members.length >= ROOM_MAX) { c.send({ t: 'bye' } satisfies Msg); return; }
           this.members.push(named({ id: c.peer, name: m.name, character: this.freeCharacter(m.character, c.peer), region: m.region, cc: cleanCc(m.cc), nick: m.nick, contact: m.contact, ver: verOf(m.ver) ?? undefined }));
         }
         this.lobbyChanged();

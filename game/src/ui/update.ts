@@ -193,6 +193,7 @@ export function checkUpdate(): Promise<UpdateState> {
   return checked.p;
 }
 async function check(): Promise<UpdateState> {
+  if (import.meta.env.MODE === 'lan') return { kind: 'none' };
   const s = store();
   const latest = await fetchLatest();
   if (!s || !latest || typeof latest.version !== 'string' || !newer(latest.version, RUNNING)) return { kind: 'none' };

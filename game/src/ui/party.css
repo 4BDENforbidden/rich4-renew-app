@@ -199,7 +199,7 @@
 .pt-ropt .stepper { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; gap: 3px; }
 .pt-ropt .stepper button { height: 28px; font-size: 16px; border-radius: 10px; border: 0; }
 .pt-ropt .stepper .val { font-size: 14px; white-space: nowrap; }
-/* a room taller than the screen (a phone on its side, eight seats, the rules unfolded) scrolls instead of being cut off:
+/* a room taller than the screen (a phone on its side, the rules unfolded) scrolls instead of being cut off:
    centred while it fits, from the top (the ribbon showing) when it does not */
 .slots-overlay.pt-ov { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: max(30px, calc(env(safe-area-inset-top) + 18px)); }
 .pt-ov > .msg.sheet.pt { margin-block: auto; }
@@ -225,7 +225,6 @@
 .pt-ping { font-size: 10px; font-variant-numeric: tabular-nums; }
 .pt-ping.good { color: #7dff8a; } .pt-ping.fair { color: #ffe14a; } .pt-ping.poor { color: #ff7a6a; } .pt-ping.none { opacity: .7; }
 .pt-seat small.pt-ping { white-space: nowrap; word-break: normal; overflow: hidden; }
-.pt-seats.many small.pt-ping { font-size: 9px; letter-spacing: -.02em; }
 /* 派對模式's head count (party-presence.ts): one line under the lead. */
 .pt-online { margin: -4px 0 2px; font-size: 13px; color: #7dff8a; text-align: center; }
 .pt-online span { display: inline-block; white-space: nowrap; }

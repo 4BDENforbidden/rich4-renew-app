@@ -1,8 +1,7 @@
 // 局域網房間 (the user 2026-11-08: only the PC version hosts it; phones on the same Wi-Fi join, nobody from outside):
 // 派對模式's relay on this computer — the same wire as the game's relay-peer.ts (sessions that outlive a dropped
-// socket, numbered frames, connections between two ids). The phones join with the app (派對模式 → 局域網房間, the
-// address and the room's code), never in a browser (the user: 「不要讓人在網頁玩」): a browser opening the address (the
-// QR code on the PC) gets a page saying how to join with the app and where to get it. Only addresses of the local
+// socket, numbered frames, connections between two ids). The desktop app serves joining instructions. The separate
+// LAN launcher (scripts/lan.mjs) passes in a static file handler for browser play. Only addresses of the local
 // network are let in (10.x, 172.16-31.x, 192.168.x, 169.254.x, the machine itself, IPv6 local): a port forwarded on the
 // router still lets nobody in from the internet. Nothing is logged or kept.
 const http = require('node:http');
@@ -220,7 +219,7 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
     if (u.pathname === '/notice') { res.writeHead(200, { ...cors, 'content-type': 'application/json' }); res.end('{}'); return; }
     if (req.method === 'POST') { req.resume(); res.writeHead(204, cors); res.end(); return; } // reports, chat: kept nowhere
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
-    // the game's files are never served: a browser gets how to join with the app
+    // Desktop default: a browser gets how to join with the app.
     const room = /^\d{1,8}$/.test(u.searchParams.get('room') ?? '') ? u.searchParams.get('room') : '';
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(req.method === 'HEAD' ? '' : pageOf(String(req.headers.host ?? ''), room));
@@ -235,10 +234,14 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
 }
 
 /** Starts the server on the first free port of PORTS, on every address (the firewall may ask once). Resolves with { port, urls, stop }. */
-function startLan({ log = () => {} } = {}) {
+function startLan({ log = () => {}, serve } = {}) {
   // the phones looking for a room on the network (lan-find.ts): this computer's name and its rooms' codes
   const route = (u, req, res, cors) => {
-    if (u.pathname !== '/lan') return false;
+    if (u.pathname !== '/lan') {
+      if (!serve || !['GET', 'HEAD'].includes(req.method) || ['/stats', '/notice'].includes(u.pathname)) return false;
+      serve(req, res);
+      return true;
+    }
     res.writeHead(200, { ...cors, 'content-type': 'application/json' });
     res.end(JSON.stringify({ rich4: 'lan', host: os.hostname().replace(/\.local$/, '').slice(0, 40), rooms: core.rooms() }));
     return true;

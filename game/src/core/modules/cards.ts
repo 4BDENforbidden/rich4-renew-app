@@ -384,7 +384,11 @@ export class Cards {
   }
 
   /** Human picks and plays a card from the turn menu (04 §2.2, §2.4): failures and cancels keep the card. */
-  *humanUse(p: Player): Flow {
+  *humanUse(p: Player, quickId?: number): Flow {
+    if (quickId !== undefined) {
+      if (this.has(p, quickId) && !cardDef(quickId)?.passive) yield* this.playHuman(p, quickId);
+      return;
+    }
     for (;;) {
       if (!p.cards.length) {
         // The card screen still opens with an empty hand (as the original's card grid does).
@@ -397,12 +401,16 @@ export class Cards {
       if (typeof a !== 'number' || a < 0 || a >= p.cards.length) return;
       const id = p.cards[a];
       if (cardDef(id)?.passive) { yield* this.say(p, `${cardName(id)}會自動使用`); continue; }
-      yield { t: 'fx', kind: 'card', p: p.id, data: { card: id } };
-      yield* this.say(p, `使用${cardName(id)}`);
-      // 'card-done': the card really worked (a watcher's word only, core/challenge.ts; the screen shows nothing).
-      if (yield* this.play(p, id, true)) { yield { t: 'fx', kind: 'card-done', p: p.id, data: { card: id } }; return; }
-      yield { t: 'fx', kind: 'card-failed', p: p.id, data: { card: id } };
+      if (yield* this.playHuman(p, id)) return;
     }
+  }
+
+  private *playHuman(p: Player, id: number): Flow<boolean> {
+    yield { t: 'fx', kind: 'card', p: p.id, data: { card: id } };
+    yield* this.say(p, `使用${cardName(id)}`);
+    const ok = yield* this.play(p, id, true);
+    yield { t: 'fx', kind: ok ? 'card-done' : 'card-failed', p: p.id, data: { card: id } };
+    return ok;
   }
 
   /** Card effect functions (04 §3). Returns false when nothing happened; the card is then kept. */

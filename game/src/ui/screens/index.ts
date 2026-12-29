@@ -16,6 +16,7 @@ import './dividends';
 import './remote-dice';
 import './month-report';
 import './casino';        // 大富翁城's casino (docs/rules/19)
+import './club';
 import './casino-hall';   // its hall picker
 import './plot-kind';     // 自建地圖's building picker (core/plots.ts)
 import './casino-square'; // its square games: 輪盤 骰寶 比大小 拉霸機 (19 §15)
