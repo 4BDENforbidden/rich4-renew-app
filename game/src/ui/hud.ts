@@ -3,7 +3,8 @@
  * cloud, news/fate boards and the choice dialogs. Drawn as crisp vector UI in the game's toy style, with the
  * redrawn portraits and art; text is real text.
  */
-import { CQ_FAC_NAMES, CQ_MAP } from '../core/chongqing';
+import { SECURITIES_CENTER } from '../core/facilities';
+import { CENTER_ART, facilityEffect, facilityName } from './facilities';
 import { CHARACTERS, playerName } from '../core/characters';
 import type { Game } from '../core/game';
 import type { Ask } from '../core/types';
@@ -517,19 +518,18 @@ export class Hud {
         row.className = 'choices yesno';
         button('YES 是', true, 'yes'); button('NO 否', false, 'no');
       } else if (a.t === 'facility-type') {
-        // One row of the five facilities, each shown by its icon from the original's strip Data#517.4 (355×83,
-        // the icons' boxes below; the HD strip is a full redesign of the five icons at the same places).
-        box.classList.add('fac');
+        box.classList.add('fac', 'fac-guide');
         box.innerHTML = `${head(a.title ?? '請選擇設施類別')}<div class="msg-text">${a.text ? esc(a.text) : a.price ? `建設費用 ${money(a.price)} 元` : '免費建設'}</div>`;
         row.className = 'choices facilities';
         const strip = this.bank.art('Data', 517, 4), ICON_X = [9, 78, 147, 215, 283];
-        (this.game.settings.mapId === CQ_MAP ? [0, 1, 2, 3, 4].map(i => CQ_FAC_NAMES[i]) : this.game.rules?.facilityNames ?? ['公園', '旅館', '購物中心', '加油站', '研究所']).forEach((t, i) => {   // 重慶's own names (docs/rules/33 §6)
-          // a map with its own buildings and names for them (長安, 清明上河): its own building, not the original's park and
-          // petrol station (the user 2026-11-25: 「漕運處和瓦舍勾欄…小圖標還是公園和加油站」)
-          const ids = this.game.rules?.facilityNames ? this.facSprites?.[i] : undefined, mine = ids?.length ? this.bank.art('map', ids[ids.length >> 1]) : null;
-          const pic = mine ? `<span class="fac-pic"><img class="fac-own" src="${mine.src}" alt=""></span>` : strip ? `<span class="fac-pic"><i style="background-image:url('${strip.src}');--x:${ICON_X[i]}"></i></span>` : '';
-          button(`${pic}<span class="fac-name">${t}</span>`, i, 'cell fac-cell');
-        });
+        row.style.setProperty('--count', String(this.game.facilityChoices.length));
+        for (const type of this.game.facilityChoices) {
+          const ids = this.game.rules?.facilityNames ? this.facSprites?.[type] : undefined;
+          const src = type === SECURITIES_CENTER ? CENTER_ART : ids?.length ? this.bank.art('map', ids[ids.length >> 1])?.src : null;
+          const pic = src ? `<img class="fac-own" src="${src}" alt="">` : strip ? `<i style="background-image:url('${strip.src}');--x:${ICON_X[type]}"></i>` : '';
+          const effect = esc(facilityEffect(this.game, type)).replaceAll('，', '<br>');
+          button(`<span class="fac-pic">${pic}</span><span class="fac-name">${facilityName(this.game, type)}</span><span class="fac-effect">${effect}</span>`, type, 'cell fac-cell');
+        }
         if (a.cancellable) {
           const c = el('div', 'choices tiles-cancel'); const b = el('button', 'candy ghost', '取消'); b.onclick = () => { if (tooSoon()) return; audio.ui('no'); done(-1); }; c.append(b); box.append(row, c);
           this.show(box);

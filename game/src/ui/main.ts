@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { CHARACTERS, playerName } from '../core/characters';
 import { format, today } from '../core/date';
 import { Game, PACE_NAMES, SPEED } from '../core/game';
-import { PACE_HINTS } from '../core/types';
+import { DEFAULT_PRICE_INTERVAL_INDEX, PACE_HINTS } from '../core/types';
 import { nodeById, parseBoard, SAIL_BAY } from '../core/board';
 import { loadGame, reshuffleGame, saveGame, type SaveData } from '../core/save';
 import type { Answer, Ask, GameSettings, Step } from '../core/types';
@@ -57,7 +57,7 @@ import { afterWin, keepPlayClock, openRanks, pendingRanks, prefetchTicket, rankR
 import { keepAwake } from './awake';
 import { libraryPlayed, makeMyMapThumbs, loadMyMap, myMapTag, myMapThumb, myMaps, onPlayLib, openMaker, openMakerMap, prepareMakerMap, restoreMakerMap, savedMyMap } from './maker';
 import { openParty } from './party';
-import { BAY_DEFAULTS, RULE_ITEMS, RULE_LABELS } from './rule-options';
+import { BAY_DEFAULTS, PRICE_HINT, RULE_ITEMS, RULE_LABELS } from './rule-options';
 import { Lobby, Room, TURN_SECONDS } from './party-net';
 import { StockScreen } from './stock-screen';
 import { formatPrice, type Stock } from '../core/modules/stocks';
@@ -83,7 +83,7 @@ import { openCityViewer } from './city-viewer';
 import { tycoonEnding } from './tycoon-ending';
 import { finaleResults } from './finale-ending'; // 大富翁城 (docs/rules/19)
 import { fetchHeadCount, inParty } from './party-presence';
-import { friendBuild, netConfig } from './net-peer';
+import { friendBuild, lanBuild, netConfig } from './net-peer';
 import { probe } from './private-server';
 import { PingTags, seatPing } from './party-hud';
 import { askDoing, LOCAL_DOING } from './party-doing';
@@ -268,7 +268,7 @@ function title() {
   const edition = Object.keys(FULL_ONLY).some(id => mapLacks(Number(id))) ? ' simple' : '';
   app.innerHTML = `<div class="title" style="${bg ? `--title-bg:url('${abs(bg.src)}');` : ''}${tall ? `--title-bg-tall:url('${abs(tall.src)}')` : ''}">
     <button class="title-cards" data-act="cards" aria-label="圖鑑"><img class="tc-icon" src="${ASSETS}/maps/remake/challenge/icon.webp" alt=""><img class="tc-label hant" src="${ASSETS}/maps/remake/challenge/label-hant.webp" alt=""><img class="tc-label hans" src="${ASSETS}/maps/remake/challenge/label-hans.webp" alt=""></button>
-    <button class="title-ranks" data-act="ranks" aria-label="排行榜"><img class="tr-icon" src="${ASSETS}/maps/remake/ranks/icon.webp" alt=""><img class="tr-label" src="${ASSETS}/maps/remake/ranks/label.webp" alt=""></button>
+    ${lanBuild ? '' : `<button class="title-ranks" data-act="ranks" aria-label="排行榜"><img class="tr-icon" src="${ASSETS}/maps/remake/ranks/icon.webp" alt=""><img class="tr-label" src="${ASSETS}/maps/remake/ranks/label.webp" alt=""></button>`}
     <div class="title-buttons">${btn('start', 1, '開始遊戲')}${party}${maker}${btn('load', 3, '讀取進度')}${btn('option', 5, '設定')}</div>
     <div class="title-note">${phrases('這款遊戲是大家一起完成的，感謝 GitHub 回報問題的朋友和 B 站留言區的每一條意見。')}</div>
     <button class="title-log" data-act="log">更新日誌</button>
@@ -315,7 +315,7 @@ function title() {
   // 在線更新 (update.ts): this version reached the title (it starts fine); a newer one is offered once per start.
   void confirmStart();
   void offerOnTitle(app);
-  if (friendBuild) return;
+  if (lanBuild) return;
   void sayHello(); // 玩家統計 (install-stats.ts): once a day
   void pendingRanks(app, bank!); // 排行榜: a game won while offline, offered now
   prefetchTicket(); // 排行榜's 開局券 ready before 開始遊戲 is pressed
@@ -520,7 +520,7 @@ const LIB_PICK = '@lib';
 const NG_MIN_SCALE = 0.5;
 /** `lib`: a map from 創作樂園 played as it is (直接玩), first among 我的地圖 and picked. */
 function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
-  if (!friendBuild) prefetchTicket(); // 排行榜's 開局券, while the settings are chosen
+  if (!lanBuild) prefetchTicket(); // 排行榜's 開局券, while the settings are chosen
   const b = bank!;
   const state = {
     mapId: 2, count: 4, fundIndex: 1, traffic: 0 as 0 | 1 | 2, daysLimitIndex: 0, victoryIndex: 0, landLimitIndex: 0,
@@ -536,7 +536,7 @@ function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
     realtime: 0,
     rtLen: 0,
     /** 遊戲節奏 (docs/rules/36, the user 2026-11-23): 0 慢節奏, 1 原版 (the default), 2 快節奏 (settings.pace). */
-    pace: 1,
+    pace: 1, priceIntervalIndex: DEFAULT_PRICE_INTERVAL_INDEX,
     kind: (lib ? 'mine' : 'orig') as MapInfo['kind'] | 'tycoon' | 'challenge' | 'mine',
     /** 我的地圖 (自建地圖, ui/maker): the map picked there (`lib`'s: LIB_PICK). */
     mine: lib ? LIB_PICK : '',
@@ -600,8 +600,10 @@ function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
   };
   window.addEventListener('resize', fit);
   /** 即時制 alone: one player against the computers (the user 2026-11-08: one phone, one view; several only in 派對模式). */
-  /** 遊戲節奏: 原版 is no field at all (as every game before it). */
-  const pace = () => (state.pace === 0 || state.pace === 2 ? { pace: state.pace as 0 | 2 } : {});
+  const pace = () => ({
+    priceIntervalIndex: state.priceIntervalIndex,
+    ...(state.pace === 0 || state.pace === 2 ? { pace: state.pace as 0 | 2 } : {}),
+  });
   const rtSolo = () => state.kind !== 'tycoon' && state.kind !== 'challenge' && !!state.realtime && rtOk(state.mapId);
   /** 我的地圖's buttons: 創作樂園's 直接玩 map first, then the player's own. */
   const mineEntries = (): { id: string; html: string }[] => [
@@ -660,7 +662,7 @@ function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
           <button class="chip${ty ? ' on' : ''}" data-maps="tycoon">大富豪模式</button></div>
 </div>
         ${ty ? `<div class="ng-tycoon">${TYCOON_MAPS.map(id => `<figure><img src="${cityThumb(id)}" alt="" style="--cc:${CITY_COLORS[id]}"><figcaption>${CITY_NAMES[id]}</figcaption></figure>`).join('')}
-          <p class="ng-tycoon-note">${phrases('你一人對上其他 11 位角色，大家隨機分散在五座城市。\n搭新幹線、飛機往來各地，讓所有對手破產，就能成為「首富大富豪」。')}</p></div>` : mine ? `<div class="ng-maps-wrap"><div class="ng-maps">${mineList.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(x => x.html).join('') || '<p class="info-none">還沒有自己的地圖：在標題畫面按「自建地圖」做一張，或從創作樂園下載</p>'}</div>
+          <p class="ng-tycoon-note">${phrases('你一人對上其他 11 位角色，大家隨機分散在五座城市。\n搭新幹線、飛機往來各地，讓所有對手破產，就能成為「首富大富豪」。')}</p></div>` : mine ? `<div class="ng-maps-wrap"><div class="ng-maps">${mineList.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(x => x.html).join('') || '<p class="info-none">還沒有自己的地圖：在標題畫面按「自建地圖」做一張</p>'}</div>
           ${pager}</div>` : `<div class="ng-maps-wrap"><div class="ng-maps">${shown.map(m => `<button class="ng-map${m.id === state.mapId ? ' on' : ''}" data-map="${m.id}"><img src="${m.thumbnail}" alt=""><span>${m.name}</span>${m.lacks ? '<em class="ng-lacks">需完整版</em>' : clearStamp(m.id, 'ng-clear')}</button>`).join('') || '<p class="info-none">沒有可用的地圖</p>'}</div>
           ${pager}</div>`}</section>
       <section class="ng-players-sec"><div class="ng-head"><h3>${several ? `${who + 1}P ` : ''}選擇角色</h3><div class="chips">${ty ? '<span class="ng-ty-who">選你的角色，其他 11 位都是電腦</span>' : `${(voyage ? [1, 2, 3, 4] : [2, 3, 4]).map(n => `<button class="chip${state.count === n ? ' on' : ''}" data-count="${n}">${n} 人</button>`).join('')}
@@ -690,6 +692,7 @@ function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
         ${opt('電腦難度', 'aiLevel', AI_LEVEL_NAMES)}
         ${state.mapId === FINALE_MAP || mine || voyage ? '' : opt('挑戰模式', 'monthTasks', ['關', '每月 1 張', '每月 2 張', '完成就抽'], state.monthTasks ? ' hot on' : ' hot')}`}
         ${modeHtml ? `<div class="ng-opt ng-mode-opt"><span>玩法</span>${modeHtml}</div>` : ''}
+        ${ty || cm || voyage || (!mine && state.mapId === FINALE_MAP) ? '' : opt(RULE_LABELS.priceIntervalIndex, 'priceIntervalIndex', RULE_ITEMS.priceIntervalIndex) + `<p class="ng-date">${PRICE_HINT}</p>`}
         ${ty || cm ? '' : opt('遊戲節奏', 'pace', PACE_NAMES)}
         ${ty ? '' : `<div class="ng-opt ng-custom-opt${customCount(state.custom) ? ' hot on' : ''}"><span>自訂規則</span><button class="ng-custom" data-custom="1">${customLabel(state.custom)}</button></div>`}
         ${ty || cm || state.pace === 1 ? '' : `<p class="ng-date ng-pace">${PACE_HINTS[state.pace]}・不上排行榜</p>`}
@@ -1388,7 +1391,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
         if (slot >= 0) void resume(slot, shell);
         return;
       }
-      case 'card': case 'tool': case 'stock': case 'trade': case 'casino':
+      case 'card': case 'tool': case 'stock': case 'trade':
         if (!needTurn()) return;
         if (key === 'stock' && game.facOff('noStocks')) { hud.flash('這一局不能炒股', 1200); return; }
         // 盛世起航 (the user 2026-12-06: 「到了海上以後禁用黑市」): at sea the button says so at once
@@ -2474,8 +2477,8 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
           if (e.lane >= 0 && msgs.watching(e.lane)) msgs.push(s.text, '', e.lane);
           break;
         case 'bankrupt':
-          hud.note(`${nameOf(s.p)}破產了！${game.rules?.noPriceIndex ? '' : '物價指數翻倍'}`, colorOf(s.p));
-          void hud.flash(`${nameOf(s.p)}破產了！${game.rules?.noPriceIndex ? '' : '\n物價指數翻倍'}`, 1500).catch(() => {});
+          hud.note(`${nameOf(s.p)}破產了！${game.priceInterval || game.rules?.noPriceIndex ? '' : '物價指數翻倍'}`, colorOf(s.p));
+          void hud.flash(`${nameOf(s.p)}破產了！${game.priceInterval || game.rules?.noPriceIndex ? '' : '\n物價指數翻倍'}`, 1500).catch(() => {});
           if (meSeat < 0 && s.p === camSeat) {   // 圍觀: on to the next still playing
             const l = living().filter(x => x !== s.p), next = l.find(x => x > s.p) ?? l[0];
             if (next !== undefined) setTimeout(() => camOn(next, `視角切到 ${nameOf(next)}`), 1600);
@@ -3088,7 +3091,7 @@ async function begin(mapId: number, make: (board: import('../core/board').Board)
           makerWon(game.settings.mapId);
           trialBtn.textContent = '試玩通過・回到編輯器';
           trialBtn.classList.add('passed');
-          await hud.flash('試玩通過！\n有玩家破產了，這張地圖可以發布到創作樂園了\n（可以繼續玩，或按「試玩通過・回到編輯器」）', 3200);
+          await hud.flash('試玩通過！\n（可以繼續玩，或按「試玩通過・回到編輯器」）', 3200);
         }
         break;
       case 'day':

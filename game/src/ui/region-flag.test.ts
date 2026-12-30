@@ -9,6 +9,7 @@ const inZone = (timeZone: string) => vi.spyOn(Intl, 'DateTimeFormat').mockReturn
 
 describe('the flag beside a name', () => {
   it('any country by its code, in the right place on the picture', () => {
+    inZone('Asia/Taipei');
     expect(flagHtml({ cc: 'TW' })).toContain('title="台灣"');
     expect(flagHtml({ cc: 'CN' })).toContain('title="中國大陸"');
     expect(flagHtml({ cc: 'BR' })).toContain('rflag');

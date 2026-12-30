@@ -178,7 +178,7 @@ function upgradable(g: Game, owner?: number): number[] {
   const b = g.board;
   return [
     ...b.lands.filter(l => l.owner && (!owner || l.owner === owner) && l.level > 0 && l.level < 5 && !l.chain).map(l => l.id + 2000),
-    ...b.facilities.filter(f => f.owner && (!owner || f.owner === owner) && f.level > 0 && f.level < (f.type === 0 || f.type === 3 ? 1 : 5)).map(f => f.id + 4000),
+    ...b.facilities.filter(f => f.owner && (!owner || f.owner === owner) && f.level > 0 && f.level < g.facilityTop(f)).map(f => f.id + 4000),
   ];
 }
 function levelsOf(g: Game, owner: number): number {

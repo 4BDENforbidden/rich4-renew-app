@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseBoard, type RawMap } from './board';
 import { pack } from './date';
@@ -41,7 +42,7 @@ describe.skipIf(!have)('ＨＯＴＥＬ１１', () => {
       ...readdirSync(`${assets}remake`).filter(f => /^(tokyo|osaka|sapporo|kyushu|okinawa|kabukicho|jiqing)\.json$/.test(f)).map(f => [`${assets}remake/${f}`, 100] as const),
     ];
     const none: string[] = [];
-    for (const [f, id] of files) { const g = setup(true, f, id); if (g.stocks.hotelSlot < 0) none.push(f.split('/').pop()!); else expect(g.stocks.stocks[g.stocks.hotelSlot].name).toBe(HOTEL_STOCK.name); }
+    for (const [f, id] of files) { const g = setup(true, f, id); if (g.stocks.hotelSlot < 0) none.push(basename(f)); else expect(g.stocks.stocks[g.stocks.hotelSlot].name).toBe(HOTEL_STOCK.name); }
     expect(none).toEqual(['map-5.json']);   // 武俠: all twelve are its companies' (the sects)
   });
 

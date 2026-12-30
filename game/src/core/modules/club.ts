@@ -1,4 +1,4 @@
-/** The toolbar casino plays against the house. Only decisions travel over the network. */
+/** The casino square plays against the house. Only decisions travel over the network. */
 import { ask, type Flow } from '../flow';
 import type { Game } from '../game';
 import { FINALE_CHIP } from '../chips';
@@ -6,6 +6,7 @@ import { daySeed, Rng } from '../rng';
 import type { Player } from '../types';
 import * as C from './casino';
 
+export const MAX_STAKE = 10000;
 export const HORSES = ['赤焰', '追風', '飛雪', '夜星', '金閃', '青雲'];
 export const RACE_DAYS = 10;
 export const RACE_RETURN = 5;
@@ -24,14 +25,15 @@ export function* casinoMenu(g: Game, p: Player): Flow {
   const { stake, pick } = a;
   // An open table can cross midnight or lose cash to another player in real time.
   if (day !== g.daysElapsed) { yield* g.say(p.id, '已經換日，請重新下注'); return; }
-  if (!Number.isSafeInteger(stake) || stake <= 0 || !Number.isInteger(pick) || p.bankrupt) return;
+  if (!Number.isSafeInteger(stake) || stake <= 0 || stake > MAX_STAKE || !Number.isInteger(pick) || p.bankrupt) return;
   if (g.rules?.chipsOnly && stake % FINALE_CHIP) return;
   if (stake > p.cash) { yield* g.say(p.id, '現金不足'); return; }
   if (a.game === 'race') {
-    if (p.horseTicket || !HORSES[pick]) return;
-    p.horseTicket = { day: nextRace(day), horse: pick, stake };
+    const raceDay = nextRace(day);
+    if (p.horseTicket || !HORSES[pick] || raceDay > g.ticketDeadline) return;
+    p.horseTicket = { day: raceDay, horse: pick, stake };
     p.cash -= stake;
-    yield* g.say(p.id, `買了 ${stake} 的馬票・${pick + 1} 號${HORSES[pick]}，第 ${nextRace(day)} 天結束時開賽`);
+    yield* g.say(p.id, `買了 ${stake} 的馬票・${pick + 1} 號${HORSES[pick]}，第 ${raceDay} 天結束時開賽`);
     return;
   }
   // Separate streams keep bets independent of the dice, the order of play and one another.
@@ -48,7 +50,7 @@ export function* casinoMenu(g: Game, p: Player): Flow {
     const table = C.bjDeal(new Rng(daySeed(seed, 2 * p.id + 1)));
     const moves: C.BjMove[] = [];
     while (!table.done) {
-      const canDouble = table.player.length === 2 && p.cash >= stake;
+      const canDouble = table.player.length === 2 && stake * 2 <= MAX_STAKE && p.cash >= stake;
       const answer = yield ask({ t: 'blackjack', p: p.id, stake, player: [...table.player], up: table.dealer[0], canDouble });
       const move = answer === 'double' && canDouble && p.cash >= stake ? 'double' : answer === 'hit' ? 'hit' : 'stand';
       if (move === 'double') p.cash -= stake;

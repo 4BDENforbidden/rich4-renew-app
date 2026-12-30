@@ -280,6 +280,7 @@
  */
 .pt-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .pt-tile { min-width: 0; border-radius: 12px; background: rgba(0, 0, 0, .18); color: #fff; container-type: inline-size; }
+.pt-tiles > .pt-hint { align-self: center; margin: 0; line-height: 1.4; text-wrap: balance; }
 .pt-tin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 5px 7px 6px; text-align: left; }
 .pt-tin > span { font-size: 13px; color: #ffe14a; white-space: nowrap; overflow: hidden; }
 .pt-tin > b { font-weight: 700; font-size: 15px; white-space: nowrap; text-align: center; }

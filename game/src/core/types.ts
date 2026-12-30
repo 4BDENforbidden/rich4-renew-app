@@ -9,6 +9,8 @@ export interface GameSettings {
   traffic: 0 | 1 | 2;
   landLimitIndex: number;
   daysLimitIndex: number;
+  /** New games raise the price index every N days. Saves without this option keep asset-based pricing. */
+  priceIntervalIndex?: number;
   victoryIndex: number;
   startDate: PackedDate;
   seed: number;
@@ -126,13 +128,15 @@ export interface MapSwitches {
 
 // Keep the existing indices for saved games and replays.
 export const FUNDS = [300000, 200000, 100000, 50000, 30000, 10000, 150000];
+export const PRICE_INTERVALS = Array.from({ length: 60 }, (_, i) => i + 1);
+export const DEFAULT_PRICE_INTERVAL_INDEX = PRICE_INTERVALS.indexOf(10);
 export const DAY_LIMITS = [0, 730, 365, 182, 91, 30, 60];
 export const VICTORY_MULTIPLES = [0, 100, 50, 10, 5, 3];
 /** 土地權限 in months (0 = unlimited): 無限期/二年/一年/六個月/三個月/一個月. */
 /** 遊戲節奏 (GameSettings.pace, core/game.ts PACE). */
 export const PACE_NAMES = ['慢節奏', '原版', '快節奏'] as const;
 /** 遊戲節奏's one-line hint (the new-game screen, the 派對 room). */
-export const PACE_HINTS = ['物價漲得慢・過路費六折・周轉不靈可清算資產', '', '物價漲得快・房價地價×1.2'] as const;
+export const PACE_HINTS = ['過路費六折・周轉不靈可清算資產', '', '開局房價地價×1.2'] as const;
 export const LAND_LIMIT_MONTHS = [0, 24, 12, 6, 3, 1];
 
 /** Player state (docs/rules/07 §2 player structure). */
@@ -151,6 +155,8 @@ export interface Player {
   placed: boolean;
   node: number;
   lastNode: number;
+  /** 三帆灣: the next step chosen on landing, valid only until moving or turning around. */
+  forkExit?: { at: number; from: number; to: number };
   dir: number;
   /** 0 walk, 1 scooter, 2 car, 3 construction vehicle (traffic >> 2 = days left on it). */
   traffic: number;
@@ -321,7 +327,7 @@ export type Ask =
 export interface TravelOption { map: number; mapId: number; name: string; price: number; affordable: boolean; owned: number; rivals: number; landIndex?: number }
 
 /** Turn menu answer: throw the dice, or open one of the pre-departure actions. */
-export type TurnAnswer = { dice: number; /** 盛世起航's 全速前進 switch was on */ full?: boolean } | { action: 'stock' | 'trade' | 'surrender' | 'autopilot' | 'casino' }
+export type TurnAnswer = { dice: number; /** 盛世起航's 全速前進 switch was on */ full?: boolean } | { action: 'stock' | 'trade' | 'surrender' | 'autopilot' }
   | { action: 'card' | 'tool'; id?: number }
   /** 盛世起航's chart: the port to sail straight for ('' : the navigation off) */
   | { action: 'nav'; to: string };

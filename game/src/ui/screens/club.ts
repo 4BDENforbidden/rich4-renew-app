@@ -1,4 +1,4 @@
-import { BETS, HORSES, nextRace, RACE_DAYS, RACE_RETURN } from '../../core/modules/club';
+import { BETS, HORSES, MAX_STAKE, nextRace, RACE_DAYS, RACE_RETURN } from '../../core/modules/club';
 import { FINALE_CHIP } from '../../core/chips';
 import { BET_NAMES, bjValue, cardText, RED, tableLine, type BlackjackResult } from '../../core/modules/casino';
 import { audio } from '../audio';
@@ -39,14 +39,16 @@ function question(ctx: ScreenContext, draw: (s: Scene, answer: (v: unknown) => v
 askScreens['casino-menu'] = async (ctx, a) => {
   if (a.t !== 'casino-menu') return;
   const p = ctx.game.players[a.p], ticket = p.horseTicket;
+  const raceDay = nextRace(a.day);
   const unit = chipMode() ? FINALE_CHIP : 1;
-  const available = () => Math.floor(p.cash / unit);
+  const available = () => Math.floor(Math.min(p.cash, MAX_STAKE) / unit);
   let game: keyof typeof games = 'roulette', pick = 0;
   let entry = String(Math.min(quickStakes[0] / unit, available()));
   return question(ctx, (s, answer) => {
     const render = () => {
       const race = game === 'race', wheel = game === 'roulette';
-      const played = wheel ? p.rouletteDay === a.day : race ? !!ticket : p.blackjackDay === a.day;
+      const closed = race && raceDay > ctx.game.ticketDeadline;
+      const played = wheel ? p.rouletteDay === a.day : race ? closed || !!ticket : p.blackjackDay === a.day;
       const choices = wheel ? BETS.map((b, i) => {
         const color = b.kind === 'number' ? b.n === 0 ? 'zero' : RED.has(b.n) ? 'red' : 'black' : b.kind;
         return `<button class="${color}" data-pick="${i}" aria-pressed="${i === pick}">${betName(i)}</button>`;
@@ -54,28 +56,29 @@ askScreens['casino-menu'] = async (ctx, a) => {
       const play = wheel ? `<div class="club-grid">${choices.slice(9).join('')}</div>
           <div class="club-out">${choices.slice(6, 9).join('')}${choices.slice(0, 6).join('')}</div>
           <p>紅黑、單雙、大小賠 1 倍，區間賠 2 倍，單號賠 35 倍。0 只中單號。</p>`
-        : race ? `<h2>第 ${nextRace(a.day)} 天結束時開賽 · 還有 ${nextRace(a.day) - a.day} 天</h2>
+        : closed ? `<h2>本局賽馬已結束</h2><p>下一場在第 ${raceDay} 天，超過本局期限。</p>`
+        : race ? `<h2>第 ${raceDay} 天結束時開賽 · 還有 ${raceDay - a.day} 天</h2>
           <div class="club-horses">${HORSES.map((_, i) => `<button data-pick="${i}" aria-pressed="${i === (ticket?.horse ?? pick)}"${ticket ? ' disabled' : ''}>${horse(i)}</button>`).join('')}</div>
           <p>每 ${RACE_DAYS} 天一場，每人限購一張。六匹馬勝率相同，猜中冠軍連本領回 ${RACE_RETURN} 倍。</p>`
         : `<div class="club-preview">${cards([25, 11])}</div><h2>比莊家更接近 21 點</h2>
           <p>超過 21 點就輸。莊家滿 17 點停牌，首兩張可加倍。<br>起手 21 點賠 1.5 倍，普通勝利賠 1 倍，平手退回本金。</p>`;
-      const label = played ? race ? `已購 · ${HORSES[ticket!.horse]}` : '今日已玩過'
+      const label = closed ? '已停售' : race && ticket ? `已購 · ${HORSES[ticket.horse]}` : played ? '今日已玩過'
         : race ? `買票 · ${HORSES[pick]}` : wheel ? `下注 · ${betName(pick)}` : '發牌';
       s.stage.replaceChildren();
       const box = panel(s, `<header><b>♣ 賭場</b><span>現金　${fmtMoney(p.cash)}</span><button data-exit>離開</button></header>
         <nav>${Object.entries(games).map(([id, name]) => `<button data-game="${id}" aria-pressed="${game === id}">${name}</button>`).join('')}</nav>
         <section>${play}</section>
         <footer><div>${quickStakes.map(n => `<button data-stake="${n}"${played || n > p.cash ? ' disabled' : ''}>${amount(n)}</button>`).join('')}
-          <button data-max${played || !available() ? ' disabled' : ''}>全額</button></div>
+          <button data-max${played || !available() ? ' disabled' : ''}>最高</button></div>
           <label>金額<input data-amount inputmode="numeric" autocomplete="off" placeholder="輸入金額"${played ? ' disabled' : ''}></label>
           <button class="club-go" data-go></button></footer>
-        <small>${race ? '確認後立即扣款，開賽時自動派彩' : '每人每天每桌一局 · 只用現金'}</small>`);
+        <small>上限 ${amount(MAX_STAKE)} · ${race ? '購票即扣款，開賽自動派彩' : wheel ? '每日一局，只用現金' : '含加倍，每日一局'}</small>`);
       const input = box.querySelector<HTMLInputElement>('[data-amount]')!;
       const go = box.querySelector<HTMLButtonElement>('[data-go]')!;
       input.value = race && ticket ? String(ticket.stake / unit) : entry;
       const update = () => {
         const stake = /^\d+$/.test(input.value) ? Number(input.value) * unit : 0;
-        const error = !Number.isSafeInteger(stake) || stake <= 0 ? '請輸入正整數' : stake > p.cash ? '現金不足' : '';
+        const error = !Number.isSafeInteger(stake) || stake <= 0 ? '請輸入正整數' : stake > MAX_STAKE ? `上限 ${amount(MAX_STAKE)}` : stake > p.cash ? '現金不足' : '';
         go.disabled = played || !!error;
         go.textContent = played ? label : error || label;
         input.setAttribute('aria-invalid', String(!played && !!error));

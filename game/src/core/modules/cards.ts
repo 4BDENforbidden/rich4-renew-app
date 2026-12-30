@@ -10,6 +10,7 @@ import type { BoardNode, Facility, Land } from '../board';
 import { CHARACTERS } from '../characters';
 import { ruleOn } from '../compat';
 import { addMonths } from '../date';
+import { SECURITIES_CENTER } from '../facilities';
 import { ask, type Flow } from '../flow';
 import { REMAKE_CARD_POOL, type Game } from '../game';
 import { LAND_LIMIT_MONTHS, type Option, type PickSpot, type Player } from '../types';
@@ -517,7 +518,7 @@ export class Cards {
           const type = g.rules?.rebuildFacility ? yield* g.rules.rebuildFacility(g, p, f, human) : human ? yield* this.chooseFacilityType(p) : this.aiArg0;
           if (type < 0) return false;
           f.type = type;
-          if ((type === 0 || type === 3) && f.level > 1) f.level = 1;
+          f.level = Math.min(f.level, g.facilityTop(f));
         }
         yield { t: 'board' };
         this.consume(p, 7);
@@ -1187,7 +1188,7 @@ export class Cards {
             if (this.street(l.name).some(o => o !== l && o.owner === me) || l.level >= 2) return set(p.id);
           }
           const f = standing > 4000 && standing < 6000 ? g.board.facilities[standing - 4001] : undefined;
-          if (f && f.owner === me && f.type !== 0 && f.type !== 3 && f.level < 5 && f.fees[0] * pi < p.cash && p.cash > 10000 && p.luckMoney >= 0) return set(p.id);
+          if (f && f.owner === me && g.canDevelopFacility(f) && f.fees[0] * pi < p.cash && p.cash > 10000 && p.luckMoney >= 0) return set(p.id);
         }
         for (const s of view()) {
           if (s.k !== 'player' || s.q.id === p.id || !s.q.whoPlays) continue;
@@ -1328,8 +1329,8 @@ export class Cards {
         } else if (ref > 4000 && ref < 6000) {
           const f = g.board.facilities[ref - 4001];
           if (f.owner === 0) { count++; sum += f.price; }
-          else if (f.owner === me) { if (f.type !== 0 && f.type !== 3 && f.level < 5) { count++; sum += f.fees[0]; } }
-          else if (f.type !== 0 && f.type !== 4 && f.level) bad = true;
+          else if (f.owner === me) { if (g.canDevelopFacility(f)) { count++; sum += f.fees[0]; } }
+          else if (f.type !== 0 && f.type !== 4 && f.type !== SECURITIES_CENTER && f.level) bad = true;
         } else if (ref > 6000 && ref < 8000) {
           const c = g.board.companies[ref - 6001];
           if (c.controller && c.controller !== me) bad = true;
@@ -1584,9 +1585,7 @@ export class Cards {
   }
 
   private *chooseFacilityType(p: Player, cancellable = true): Flow<number> {
-    // The same picture row of the five facilities as building on an empty large plot (hud 'facility-type').
-    const a = yield ask({ t: 'facility-type', p: p.id, price: 0, title: '請選擇設施類型', text: '改建成哪一種設施？', cancellable });
-    return typeof a === 'number' && a >= 0 && a <= 4 ? a : cancellable ? -1 : 0;
+    return yield* this.g.chooseFacility({ t: 'facility-type', p: p.id, price: 0, title: '請選擇設施類型', text: '改建成哪一種設施？', cancellable });
   }
 
   private *say(p: Player | undefined, text: string): Flow { yield { t: 'say', p: p?.id, text }; }

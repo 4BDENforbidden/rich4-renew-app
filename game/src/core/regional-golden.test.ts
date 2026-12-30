@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseBoard, type RawMap } from './board';
+import { parseBoard, type Board, type RawMap } from './board';
 import { DOOR_STEP, Game, HOLIDAY_GIFT, REMAKE_CARD_POOL, REMAKE_FRAME_CHAIN, REMAKE_FREE_BUILD, REMAKE_HOTEL, REMAKE_HOTEL_BLAST } from './game';
 import { pack } from './date';
 import { saveGame } from './save';
@@ -40,6 +40,12 @@ import type { GameSettings } from './types';
 const KEYS: Record<number, string> = { 100: 'tokyo', 101: 'osaka', 102: 'sapporo', 103: 'kyushu', 104: 'okinawa' };
 const mapFile = (id: number) => fileURLToPath(new URL(id >= 100 ? `../../../editor/site/assets/remake/${KEYS[id]}.json` : `../../../editor/site/assets/map-${id}.json`, import.meta.url));
 const MAPS = [0, 1, 2, 3, 4, 5, 6, 7, 100, 101, 102, 103, 104];
+// These fixtures predate the landing-only casinos. Check their exact map additions separately
+// so the original event stream and every existing save field still have to match the historical hashes.
+const CLUB_NODES: Record<number, number[]> = {
+  0: [2, 70], 1: [36, 142], 2: [15, 80], 3: [92], 4: [125], 5: [133], 6: [31, 133], 7: [97],
+  100: [11, 40], 101: [9, 64], 102: [5, 67], 103: [28, 106], 104: [32, 75],
+};
 const have = MAPS.every(id => existsSync(mapFile(id)));
 
 /**
@@ -76,6 +82,9 @@ export function goldenRun(mapId: number, days: number): string {
   if (process.env.RICH4_PRINT_GOLDEN) console.log(mapId, game.daysElapsed, boards, !!game.over);
   const save = saveGame(game) as unknown as Record<string, unknown>;
   delete save.savedAt;
+  const savedBoard = save.board as Board;
+  expect(savedBoard.specials).toStrictEqual(Object.fromEntries(CLUB_NODES[mapId].map(id => [id, 'club'])));
+  delete savedBoard.specials;
   // (the level is the harness's, not the run's)
   delete (save.settings as Record<string, unknown>).level;
   // The task tracker (core/challenge.ts, in every game since 2026-11-02 for the 圖鑑) only watches: left out, like savedAt.

@@ -21,7 +21,7 @@ import { rememberedServer, Room, startMsg } from './party-net';
 import { setHelloApp, type RelayPeer } from './relay-peer';
 
 const serverFile = fileURLToPath(new URL('../../../tools/private-server/server.cjs', import.meta.url));
-const have = existsSync(fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url)));
+const have = existsSync(serverFile) && existsSync(fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url)));
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, ms = 8000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('timed out'); await sleep(25); } };
 type Srv = { port: number; stop(): void; cfg: { adminToken: string }; core: { sessions: Map<string, { app?: { dev?: string } }> } };
@@ -32,11 +32,12 @@ describe.skipIf(!have)('私服: 斷線重連 and the owner\'s refusals', () => {
   const store = new Map<string, string>();
   const dir = mkdtempSync(join(tmpdir(), 'rich4-srvre-'));
   const req = createRequire(import.meta.url);
-  const { startServer } = req(serverFile) as { startServer(o: object): Promise<Srv> };
+  let startServer: (o: object) => Promise<Srv>;
   let srv: Srv, addr = '';
   const rooms: Room[] = [];
   const room = (name: string, character: number) => { const r = new Room({ name, character }, '1.3.0'); rooms.push(r); return r; };
   beforeAll(async () => {
+    startServer = req(serverFile).startServer;
     vi.stubGlobal('window', globalThis);
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
     // ours (where a 私服 room claims its code) is not reached in a test: the code is the 私服's alone

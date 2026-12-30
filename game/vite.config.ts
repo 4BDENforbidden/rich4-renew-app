@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { readChangelog } from './scripts/changelog.mjs';
 
 /** The app's version (package.json), shown on the title screen. */
 const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -8,6 +9,13 @@ const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.u
 // linked art (public/assets, over 1 GB) for quick test builds that link it instead.
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'friends-changelog',
+    apply: (_, env) => env.command === 'build' && (env.mode === 'lan' || env.mode === 'friends'),
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'changelog.json', source: JSON.stringify(readChangelog(process.cwd())) });
+    },
+  }],
   // RICH4_POLL=1: watch files by polling (a busy Mac's file events get lost and the dev server serves old files)
   ...(process.env.RICH4_POLL ? { server: { watch: { usePolling: true, interval: 500, ignored: ['**/public/**', '**/node_modules/**', '**/android/**', '**/ios/**', '**/.cache/**', '**/dist*/**', '**/electron/**'] } } } : {}),
   // RICH4_UPDATE_CHANNEL=test: a build that takes its online updates from the test channel (ui/update.ts).

@@ -26,6 +26,7 @@ export function gameFiles(web, assets) {
   }
   files.set('/', join(web, 'index.html'));
   files.set('/index.html', files.get('/'));
+  files.set('/changelog.json', join(web, 'changelog.json'));
   index(join(web, 'assets'), '/assets', false);
   for (const name of folders) index(assets[name], '/assets/' + name, true);
 

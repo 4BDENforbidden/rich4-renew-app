@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const serverFile = fileURLToPath(new URL('../../../tools/private-server/server.cjs', import.meta.url));
 const wsDir = fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url));
-const have = existsSync(wsDir);
+const have = existsSync(serverFile) && existsSync(wsDir);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 type Srv = { port: number; stop(): void; cfg: { adminToken: string; name: string; max: number; password: string } };
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -21,9 +21,9 @@ const answer = async (r: Response): Promise<J> => ({ ...(await r.json() as J), s
 
 describe.skipIf(!have)('私服 服主管理 and GM', () => {
   const req = createRequire(import.meta.url);
-  const { startServer } = req(serverFile) as { startServer(o: object): Promise<Srv> };
+  let startServer: (o: object) => Promise<Srv>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const WS = req(wsDir) as any;
+  let WS: any;
   const dir = mkdtempSync(join(tmpdir(), 'rich4-gm-'));
   const file = join(dir, 'rich4-server.json');
   let srv: Srv, base = '';
@@ -42,6 +42,8 @@ describe.skipIf(!have)('私服 服主管理 and GM', () => {
   });
 
   beforeAll(async () => {
+    startServer = req(serverFile).startServer;
+    WS = req(wsDir);
     writeFileSync(file, JSON.stringify({ name: '阿梁的服', port: 0, max: 50, region: '華南' }));
     srv = await startServer({ config: file, log: () => {} });
     base = `http://127.0.0.1:${srv.port}`;

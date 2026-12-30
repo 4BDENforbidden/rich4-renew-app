@@ -3,7 +3,7 @@
  * the maker's name; anyone takes one into 我的地圖 to play alone, on a TV or in a room. The library lives with the
  * party relay (tools/party-relay/maps.mjs).
  */
-import { relays } from '../net-peer';
+import { lanBuild, relays } from '../net-peer';
 import { deviceId } from '../party-presence';
 import { cleared, notOwn, parseMap, savedForm, saveMap, saveThumb, type MakerMap } from './model';
 
@@ -81,6 +81,6 @@ export async function giveFlower(id: string): Promise<{ flowers: number; given: 
 
 /** A game begun on a map taken from the library (counted once a day for each phone; quietly, never in the way). */
 export function played(m: MakerMap) {
-  if (!m.from?.id) return;
+  if (lanBuild || !m.from?.id) return;
   void base().then(b => fetch(`${b}/maps/${m.from!.id}/play`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dev: deviceId() ?? '' }) })).catch(() => {});
 }

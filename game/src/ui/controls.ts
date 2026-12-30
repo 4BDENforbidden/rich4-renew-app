@@ -17,7 +17,6 @@ export const TOOLBAR = [
   { key: 'card', label: '卡片' },
   { key: 'trade', label: '黑市' },
   { key: 'stock', label: '股市' },
-  { key: 'casino', label: '賭場' },
 ] as const;
 export type ToolbarKey = (typeof TOOLBAR)[number]['key'];
 
@@ -33,12 +32,8 @@ export class Toolbar {
       b.className = 'tb';
       b.dataset.key = t.key;
       b.title = t.label;
-      if (t.key === 'casino') {
-        b.innerHTML = '<b>賭場</b>';
-      } else {
-        const normal = bank.art('Panel', 1, i + 1), hover = bank.art('Panel', 1, i + 12);
-        b.innerHTML = `${normal ? `<img class="tb-n" src="${normal.src}" alt="">` : ''}${hover ? `<img class="tb-h" src="${hover.src}" alt="">` : ''}<span>${t.label}</span>`;
-      }
+      const normal = bank.art('Panel', 1, i + 1), hover = bank.art('Panel', 1, i + 12);
+      b.innerHTML = `${normal ? `<img class="tb-n" src="${normal.src}" alt="">` : ''}${hover ? `<img class="tb-h" src="${hover.src}" alt="">` : ''}<span>${t.label}</span>`;
       // Hover (mouse) plays Effect#0, pressing a cell #1 (rich4.asm:11373-11407, 11008-11024).
       b.onpointerenter = e => { if (e.pointerType === 'mouse') audio.ui('hover'); };
       b.onpointerdown = () => audio.ui('click');

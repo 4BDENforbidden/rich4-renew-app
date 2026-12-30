@@ -3,18 +3,18 @@ import { pack } from '../date';
 import type { Flow } from '../flow';
 import { Game } from '../game';
 import { loadGame, saveGame } from '../save';
-import type { Answer, Step } from '../types';
+import { DAY_LIMITS, type Answer, type Step } from '../types';
 import { casinoMenu, horseRace } from './club';
 
 // A ring of empty road squares so these tests work without the local art and maps.
-function game(seed = 1) {
+function game(seed = 1, days = 0) {
   const nodes = Array.from({ length: 24 }, (_, i) => ({
     id: i + 1, x: i * 10, y: 0, adjacent: [(i + 23) % 24 + 1, (i + 1) % 24 + 1, 0, 0],
     ref: 0, aux: 0, event: 0, oneWay: 0, noDrop: false,
   }));
   const g = new Game({
     mapId: 1, players: [0, 1, 2, 3, 4, 5].map(character => ({ character, human: true })),
-    fundIndex: 1, traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, startDate: pack(2026, 1, 1), seed,
+    fundIndex: 1, traffic: 0, landLimitIndex: 0, daysLimitIndex: DAY_LIMITS.indexOf(days), victoryIndex: 0, startDate: pack(2026, 1, 1), seed,
   }, { name: '環道', mapId: 1, nodes, lands: [], facilities: [], companies: [], landscapes: [] });
   for (const p of g.players) { p.whoPlays = 1; p.placed = true; p.node = p.id + 2; p.lastNode = p.node - 1; }
   return g;
@@ -26,7 +26,54 @@ function run(flow: Flow, ...answers: Answer[]) {
   return steps;
 }
 
-describe('toolbar casino', () => {
+describe('ticket sales near the end of a game', () => {
+  it('does not charge for a day 100 race in a 91-day game, even after a reload', () => {
+    const g = game(1, 91);
+    g.daysElapsed = 90;
+    const copy = loadGame(saveGame(g)), p = copy.players[0], cash = p.cash;
+    run(casinoMenu(copy, p), { game: 'race', stake: 2000, pick: 0 });
+    expect(p.cash).toBe(cash);
+    expect(p.horseTicket).toBeUndefined();
+  });
+
+  it('runs a final-day race before choosing the winner', () => {
+    const g = game(1, 60);
+    g.daysElapsed = 59;
+    for (const p of g.players) run(casinoMenu(g, p), { game: 'race', stake: 500, pick: p.id });
+    const events = run(g.dailySettlement());
+    expect(events.filter(s => s.t === 'fx' && s.kind === 'horse-race')).toHaveLength(1);
+    expect(g.players[g.over!.winner].cash).toBe(102000);
+    expect(g.players.every(p => !p.horseTicket)).toBe(true);
+  });
+
+  it('only sells lottery tickets for a draw before the victory check, including across a leap month', () => {
+    const g = game(1, 60), p = g.players[0], cash = p.cash;
+    g.date = pack(2028, 2, 29);
+    g.daysElapsed = 45; // The 15th falls on the final settlement, after the game has finished.
+    expect(run(g.places.lotteryStop(p), 1).some(s => s.t === 'lottery')).toBe(false);
+    expect([p.cash, g.lotteryPool]).toEqual([cash, 0]);
+    g.daysElapsed = 44;
+    run(g.places.lotteryStop(p), 1);
+    expect([p.cash, g.lotteryPool]).toEqual([cash - 1000, 1000]);
+    for (let i = 0; i < 14; i++) run(g.dailySettlement());
+    expect(run(g.dailySettlement()).some(s => s.t === 'fx' && s.kind === 'lottery-draw')).toBe(true);
+  });
+
+  it('observes a voted end date and keeps mixed-version rooms in sync', () => {
+    const g = game(), p = g.players[0];
+    g.settings.party = true;
+    g.date = pack(2026, 1, 15);
+    run(g.settleVoted('days'));
+    expect(g.settleDay).toBe(10);
+    run(g.places.lotteryStop(p), 1);
+    expect(g.lotteryPool).toBe(0);
+    g.settings.level = '1.9.0';
+    run(g.places.lotteryStop(p), 1);
+    expect(g.lotteryPool).toBe(1000);
+  });
+});
+
+describe('casino square', () => {
   it('rejects unaffordable, malformed and stale bets without using the daily allowance', () => {
     const g = game(), p = g.players[0];
     p.cash = 200;
@@ -51,6 +98,7 @@ describe('toolbar casino', () => {
     const round = run(casinoMenu(g, p), { game: 'blackjack', pick: 0, stake: 4321 }, 'stand');
     expect(round[1]).toMatchObject({ t: 'blackjack', stake: 4321 });
     expect(round.at(-1)).toMatchObject({ data: { result: { net: p.cash - cash } } });
+    p.cash = 7281;
     const stake = p.cash;
     run(casinoMenu(g, p), { game: 'race', pick: 3, stake });
     expect(p.horseTicket).toEqual({ day: 10, horse: 3, stake });
@@ -76,6 +124,40 @@ describe('toolbar casino', () => {
       return [first, second, p.cash];
     };
     expect(play(g)).toEqual(play(other));
+  });
+
+  it('accepts 10000 but refuses 10001 at every table, without spending cash or using the daily play', () => {
+    for (const kind of ['roulette', 'blackjack', 'race'] as const) {
+      const g = game(), p = g.players[0];
+      const bet = (stake: number) => run(casinoMenu(g, p), { game: kind, pick: 0, stake }, 'stand');
+      bet(10001);
+      expect([p.cash, p.rouletteDay, p.blackjackDay, p.horseTicket]).toEqual([100000, undefined, undefined, undefined]);
+      expect(bet(10000).length).toBeGreaterThan(1);
+    }
+  });
+
+  it('counts a blackjack double toward the same 10000 ceiling', () => {
+    for (const stake of [5000, 5001]) {
+      const g = game(), p = g.players[0];
+      const steps = run(casinoMenu(g, p), { game: 'blackjack', pick: 0, stake }, 'double');
+      expect(steps[1]).toMatchObject({ t: 'blackjack', canDouble: stake === 5000 });
+      expect(steps.at(-1)).toMatchObject({ data: { result: { moves: [stake === 5000 ? 'double' : 'stand'], net: p.cash - 100000 } } });
+    }
+  });
+
+  it('only offers a human player a bet when stopping on a marked square', () => {
+    for (const steps of [1, 2]) {
+      const g = game(), p = g.players[0];
+      for (const o of g.objects.slots) o.node = 0;
+      g.board.specials = { 3: 'club' };
+      g.tools.remoteDice = steps;
+      const events = run(g.playerTurn(p), { dice: 1 }, { game: 'race', stake: 10000, pick: 2 });
+      expect(events.some(s => s.t === 'casino-menu')).toBe(steps === 1);
+      expect(p.cash).toBe(steps === 1 ? 90000 : 100000);
+      p.node = 3;
+      p.autopilot = true;
+      expect(run(g.land(p)).some(s => s.t === 'casino-menu')).toBe(false);
+    }
   });
 
   it('disallows doubling with no money left and stands on timeout', () => {
@@ -132,8 +214,7 @@ describe('one-tap inventory', () => {
       return r.value;
     };
     expect(question()).toMatchObject({ t: 'turn' });
-    expect(question({ action: 'casino' })).toMatchObject({ t: 'casino-menu' });
-    expect(question(-1)).toMatchObject({ t: 'turn' });
+    expect(question({ action: 'casino' } as unknown as Answer)).toMatchObject({ t: 'turn' });
     expect(question({ action: 'card', id: 14 })).toMatchObject({ t: 'pick-map' });
     expect(question(-1)).toMatchObject({ t: 'turn' });
     for (const id of [20, 5, 1]) expect(question({ action: 'card', id })).toMatchObject({ t: 'turn' });

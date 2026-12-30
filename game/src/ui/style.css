@@ -847,6 +847,24 @@ button.title-ver { pointer-events: auto; cursor: pointer; border: 1px solid rgba
 .fac-name { font-size: 15px; white-space: nowrap; }
 @media (max-width: 480px) { .fac-pic { height: 52px; --u: calc(50px / 68); } .fac-name { font-size: 13px; } }
 
+/* Standard 2×2 lots show their effects before the player commits. */
+.msg.fac.fac-guide { width: min(936px, 100%); max-width: 100%; }
+.fac-guide .facilities { grid-template-columns: repeat(var(--count), minmax(0, 1fr)); }
+.fac-guide .fac-name { font-size: 17px; font-weight: 800; }
+.fac-effect { border-top: 1px solid #87440038; padding-top: 5px; margin-top: 3px; width: 100%; font-size: 14px; line-height: 1.4; font-weight: 600; white-space: normal; }
+@media (max-width: 780px) and (min-height: 481px) {
+  .msg.fac.fac-guide { width: min(460px, 100%); }
+  .fac-guide .facilities { display: flex; flex-direction: column; gap: 6px; }
+  .fac-guide .candy.fac-cell { display: grid; grid-template-columns: 52px 4.5em 1fr; padding: 4px 6px; }
+  .fac-guide .fac-pic { height: 52px; --u: calc(50px / 68); }
+  .fac-guide .fac-name { font-size: 15px; }
+  .fac-effect { margin: 0; border: 0; border-left: 1px solid #87440038; padding: 0 0 0 6px; font-size: 13px; }
+}
+@media (max-width: 900px) and (max-height: 480px) {
+  .fac-guide .fac-name { font-size: 14px; }
+  .fac-effect { font-size: 12px; }
+}
+
 /* Sound settings (title 設定 and the 系統 panel): volumes in the original's five steps, mute, background track. */
 .snd-panel { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .18); }
 .snd-panel .chips { gap: 4px; }

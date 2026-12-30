@@ -22,7 +22,7 @@
  *  - The starting state comes from its own stream (game seed), so every new game has its own arrows and a new game
  *    spends no extra rand(); it is saved with the game.
  */
-import type { BoardNode } from '../board';
+import { SAIL_BAY, type BoardNode } from '../board';
 import type { Game } from '../game';
 import { Rng, daySeed } from '../rng';
 
@@ -200,8 +200,14 @@ export class Forks {
   /** FORK_LRU off: player p's choice 0..5 at fork `at`. */
   choice(p: number, at: number): number { return this.choices?.[p]?.[at] ?? 0; }
 
+  picked(p: number, at: number, from: number): number | undefined {
+    const exit = this.g.players[p].forkExit;
+    return exit && exit.at === at && exit.from === from ? exit.to : undefined;
+  }
+
   /** What changes player p's arrows (for the screen's cache): the stamp (FORK_LRU), else the choices. */
   stateKey(p: number): string {
+    if (this.g.board.mapId === SAIL_BAY) return String(this.g.players[p].forkExit?.to);
     return this.lru ? String(this.tick[p] ?? 0) : Object.values(this.choices?.[p] ?? {}).join('');
   }
 
@@ -269,6 +275,12 @@ export class Forks {
   plan(p: number, limit = 600, ways?: Map<number, number>, passes?: { at: number; to: number }[]): Map<number, number> {
     const g = this.g, q = g.players[p], out = new Map<number, number>();
     if (!q || !q.placed) return out;
+    if (g.board.mapId === SAIL_BAY) {
+      // Only an exit chosen at a stop is known. All junctions passed en route are random.
+      const to = this.picked(p, q.node, q.lastNode);
+      if (to) out.set(q.node, to);
+      return out;
+    }
     const walk = this.walk(p), lru = this.lru;
     let at = q.node, from = q.lastNode;
     for (let i = 0; i < limit; i++) {

@@ -6,10 +6,12 @@
 import { CHARACTERS } from '../core/characters';
 import { REVIVE, Game } from '../core/game';
 import { shortMoney } from './rt-rank';
-import { nodeById, worldSize } from '../core/board';
+import { nodeById, SAIL_BAY, worldSize } from '../core/board';
 import { SeaFog } from './sea-fog';
 import { month } from '../core/date';
 import type { PickSpot, Player } from '../core/types';
+import { SECURITIES_CENTER } from '../core/facilities';
+import { CENTER_ART } from './facilities';
 import { ASSETS, type MapArt } from './assets';
 import type { Archive, Frame, SpriteBank } from './sprites';
 import { audio, Sfx } from './audio';
@@ -119,10 +121,9 @@ const buildingFrame = (facing: number, rot: number) => (8 - facing - rot) & 7;
 /**
  * Whose original houses and facilities a map's lots show (39 + set × 5 + level − 1, chains 79 + set; facilities by
  * set >> 2 and set & 3): the original maps their own;
- * a player's map (自建地圖, ids from 5000) its stock template's map (the user 2026-11-12: 阿土伯's lots showed no
- * houses — there are no house pictures for id 5000).
+ * 三帆灣 and player maps (ids from 5000) use the stock template's map. Their ids have no building pictures.
  */
-const houseSet = (b: { mapId: number; stockGroup?: number }) => (b.mapId >= 5000 ? ((b.stockGroup ?? 0) % 8 + 8) % 8 : b.mapId);
+const houseSet = (b: { mapId: number; stockGroup?: number }) => (b.mapId === SAIL_BAY || b.mapId >= 5000 ? ((b.stockGroup ?? 0) % 8 + 8) % 8 : b.mapId);
 
 /** Pads drawn at the 小事件's size whatever their picture (清明上河's 梁山 mini-games: 景陽岡, 野豬林, 相撲, 黃泥岡, 十字坡). */
 const MINI_GAME_PAD = /\/pad-(tiger|pig|wrestle|gang|inn)\.webp$/;
@@ -146,6 +147,7 @@ export class BoardView {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   /** 清明上河's 梁山旗 (MapRules.lotFlag), loaded the first time a lot carries one. */
+  private centerImg: HTMLImageElement | null = null;
   private flagImg: HTMLImageElement | null = null;
   private actors = new Map<number, Actor>();
   /** 盛世起航 · 航海圖: the clouds over the unexplored sea (ui/sea-fog.ts). */
@@ -696,6 +698,7 @@ export class BoardView {
   }
 
   private facilitySprite(fa: { level: number; type: number; owner: number }): { res: number; frame: number } | null {
+    if (fa.level && fa.type === SECURITIES_CENTER) return null;
     const b = this.game.board, stage = houseSet(b) >> 2, inStage = houseSet(b) & 3, lv = this.art.levels, fid = (fa as { id?: number }).id;
     if (lv && fid && fa.level && fa.type !== 1) { const res = cqFacSprite(lv, fid - 1, fa); if (res) return { res, frame: buildingFrame(lv.facing.facilities[fid - 1][0], this.rot) }; }
     if (fa.level) {
@@ -753,7 +756,9 @@ export class BoardView {
         const sp = this.landSprite(b.lands[ref - 2001]);
         if (sp) add(this.piece(this.bank.board('map', sp.res)?.[sp.frame], q.x, q.y, q.y * 16));
       } else if (ref > 4000 && ref < 6000) {
-        const sp = this.facilitySprite(b.facilities[ref - 4001]);
+        const f = b.facilities[ref - 4001];
+        if (f.level && f.type === SECURITIES_CENTER) pieces.push({ x: q.x - 26 * z, y: q.y - 64 * z, w: 52 * z, h: 80 * z, order: q.y * 16 });
+        const sp = this.facilitySprite(f);
         if (sp) add(this.piece(this.bank.board('map', sp.res)?.[sp.frame], q.x, q.y, q.y * 16));
       } else if (ref > 6000 && ref < 8000) {
         const co = b.companies[ref - 6001];
@@ -2266,6 +2271,31 @@ export class BoardView {
 
     // 2. Event icons, flat on the ground (map#24, frame aux - 1, never rotated).
     const drawPad = (n: BoardNode) => {
+      if (b.specials?.[n.id] === 'club') {
+        const p = visible(n.x, n.y, 60);
+        if (!p) return;
+        const c = this.ctx;
+        c.save();
+        c.translate(p.x, p.y);
+        c.scale(this.zoom, this.zoom);
+        c.beginPath();
+        c.ellipse(0, 0, 21, 14, 0, 0, Math.PI * 2);
+        c.fillStyle = '#a61637';
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = '#652138';
+        c.stroke();
+        c.strokeStyle = '#ffdb80';
+        c.setLineDash([6, 3]);
+        c.stroke();
+        c.font = 'bold 14px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = '#fff6be';
+        c.fillText('賭場', 0, 1);
+        c.restore();
+        return;
+      }
       // 大富豪模式 (docs/rules/17 §2): 車站 / 機場 have their own pads (map sprites 9017 / 9018, the size of map#24's).
       if (n.event === 17 || n.event === 18) {
         const p = visible(n.x, n.y, 60);
@@ -2412,7 +2442,9 @@ export class BoardView {
       if (!p) continue;
       let fr = buildingFrame(lv ? lv.facing.facilities[fi][0] : 0, this.rot);
       if (fa.tmpState && !lv) this.decal(2 + (fr & 1), fa.tmpState & 1, p.x, p.y);
-      if (fa.level) {
+      if (fa.level && fa.type === SECURITIES_CENTER) {
+        addAt(lvl, p.y, Layer.building, () => this.drawCenter(p.x, p.y, ownerColor(fa.owner)));
+      } else if (fa.level) {
         const cq = lv && fa.type !== 1 ? cqFacSprite(lv, fi, fa) : undefined; // 重慶's 麻將館, 小吃街, 火鍋店, 研究所 (docs/rules/33 §6)
         const mkf = this.mkFac(fa);
         if (mkf) fr = buildingFrame(this.doorToRoad(fa.id + 4000, fa.x, fa.y), this.rot);   // 長安's: the door to the road
@@ -2792,6 +2824,16 @@ export class BoardView {
       }
       ctx.restore();
     }
+  }
+
+  private drawCenter(x: number, y: number, color: number) {
+    if (!this.centerImg) { this.centerImg = new Image(); this.centerImg.src = CENTER_ART; }
+    if (!this.centerImg.naturalWidth) return;
+    const z = this.zoom, ctx = this.ctx;
+    ctx.save();
+    if (color) ctx.filter = `drop-shadow(0 0 ${2 * z}px #${color.toString(16).padStart(6, '0')})`;
+    ctx.drawImage(this.centerImg, x - 45 * z, y - 73 * z, 90 * z, 95 * z);
+    ctx.restore();
   }
 
   /** map#26 diamond ORed into the ground: red for a surcharge, blue for a seizure (08 §3.2). */

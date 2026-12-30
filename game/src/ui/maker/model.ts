@@ -221,7 +221,7 @@ export const notOwn = (m: { seed?: number; from?: unknown }) => fromSample(m) ||
 /** A map's name at most this long (the user 2026-11-13: on one line everywhere). */
 export const NAME_MAX = 7;
 
-export const mapStatus = (e: { won?: boolean; pub?: boolean }): [string, string] => (e.pub ? ['已發布', 'pub'] : e.won ? ['試玩通過・可發布', 'won'] : ['未試玩', 'new']);
+export const mapStatus = (e: { won?: boolean; pub?: boolean }): [string, string] => (e.pub ? ['已發布', 'pub'] : e.won ? ['試玩通過', 'won'] : ['未試玩', 'new']);
 export const mapStatusTag = (e: { won?: boolean; pub?: boolean }) => { const [t, c] = mapStatus(e); return `<em class="mk-st ${c}">${t}</em>`; };
 
 /**

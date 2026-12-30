@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="152" viewBox="0 0 144 152">
+  <defs>
+    <linearGradient id="glass" x2=".6" y2="1">
+      <stop stop-color="#e7ffff"/><stop offset=".28" stop-color="#69e1fa"/>
+      <stop offset=".65" stop-color="#219aca"/><stop offset="1" stop-color="#3062a3"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".3" y2="1">
+      <stop stop-color="#fffdd2"/><stop offset=".45" stop-color="#ffdf5d"/><stop offset="1" stop-color="#e88a22"/>
+    </linearGradient>
+    <g id="tower" stroke-linejoin="round">
+      <path fill="url(#glass)" stroke="#252852" stroke-width="3" d="M0 16 32 1l21 10v81l-32 15L0 97Z"/>
+      <path fill="#234281" d="M1 17 21 27v79L1 96Z"/>
+      <path fill="#e4fbff" stroke="#25305e" stroke-width="2" d="M0 16 32 1l21 10-32 16Z"/>
+      <path fill="#64abbc" d="m9 16 23-11 12 6-23 11Z"/>
+      <path fill="none" stroke="#204e88" stroke-width="3" d="M32 23v76m10-82v78"/>
+      <path fill="none" stroke="#ecffff" stroke-width="2" d="M22 27v77m28-90v77"/>
+      <path fill="none" stroke="#253769" stroke-width="3" d="m0 30 21 10 32-15M0 44l21 10 32-15M0 58l21 10 32-15M0 72l21 10 32-15"/>
+      <path fill="none" stroke="#ffd25b" stroke-width="3" d="m0 21 21 10 32-15M0 85l21 10 32-15"/>
+    </g>
+  </defs>
+  <g stroke="#352744" stroke-linejoin="round" stroke-width="3">
+    <path fill="#59678f" d="M4 112v8l65 29 71-33v-8Z"/>
+    <path fill="#fcdea1" d="m4 112 69-33 67 29-71 33Z"/>
+    <use href="#tower" x="25" y="6"/>
+    <use href="#tower" transform="translate(122 36) scale(-.86 .78)"/>
+    <path fill="#304883" d="M21 91v21l47 22 53-25V87Z"/>
+    <path fill="#fff2ca" d="M68 111v23l53-25V87Z"/>
+    <path fill="url(#brass)" d="m17 90 48-22 60 17v7l-57 26-51-22Z"/>
+    <path fill="#fff2ad" d="m17 90 49-23 59 18-57 26Z"/>
+    <path fill="none" stroke="#ffdb78" stroke-width="4" d="M29 103v12m12-7v13m12-7v12"/>
+    <path fill="#315786" d="M85 127v-16l18-8v16Z"/>
+    <path fill="#fff3ca" stroke-width="1.7" d="m78 130 30-14 10 5-30 14Z"/>
+    <circle cx="73" cy="70" r="25" fill="url(#brass)"/>
+    <circle cx="73" cy="70" r="20" fill="none" stroke="#ba681c" stroke-width="2"/>
+    <path stroke="#8a4716" stroke-linecap="round" stroke-width="5" fill="none" d="m65 59 8 10 8-10m-16 10h16m-16 7h16m-8-7v13"/>
+    <path stroke="white" stroke-width="2" fill="#fff9ad" d="m54 39 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/>
+  </g>
+</svg>

@@ -14,10 +14,9 @@ function source(root) {
 
 const plain = s => s.replace(/\*\*/g, '').replace(/`([^`]*)`/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim();
 
-/** Writes `dir`/changelog.json; returns the number of versions (0: no CHANGELOG found). */
-export function writeChangelog(root, dir) {
+export function readChangelog(root) {
   const src = source(root);
-  if (!src) return 0;
+  if (!src) return [];
   const toTw = createRequire(import.meta.url)('opencc-js').Converter({ from: 'cn', to: 'tw' });
   const versions = [];
   let cur = null;
@@ -29,7 +28,12 @@ export function writeChangelog(root, dir) {
     if (b) cur.lines.push(toTw(plain(b[1])));
     else if (line.trim() && cur.lines.length && /^\s{2,}/.test(line)) cur.lines[cur.lines.length - 1] += ' ' + toTw(plain(line));
   }
-  const out = versions.filter(v => v.lines.length);
+  return versions.filter(v => v.lines.length);
+}
+
+export function writeChangelog(root, dir) {
+  const out = readChangelog(root);
+  if (!out.length) return 0;
   writeFileSync(join(dir, 'changelog.json'), JSON.stringify(out));
   return out.length;
 }

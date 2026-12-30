@@ -6,11 +6,12 @@
 import { companyOf, facilityOf, landOf, nodeById, SAIL_BAY, type Board, type BoardNode, type Company, type Facility, type Land } from './board';
 import { CHARACTERS, playerName } from './characters';
 import { addDays, addMonths, daysBetween, day as dayOf, lunarEve, lunarNewYearEve, month as monthOf, nextDay, weekday, type PackedDate } from './date';
+import { FACILITY_MAX_LEVEL, MANAGEMENT_FEE, ORIGINAL_FACILITIES, SECURITIES_CENTER, STANDARD_FACILITIES } from './facilities';
 import { ask, type Flow } from './flow';
 import type { RtHooks } from './realtime';
 import { Rng, daySeed } from './rng';
 import { BlackMarket } from './modules/blackmarket';
-import { Forks, type ForkWalk } from './modules/forks';
+import { Forks, openExits, type ForkWalk } from './modules/forks';
 import { Cards } from './modules/cards';
 import { casinoMenu, horseRace } from './modules/club';
 import { Events } from './modules/events';
@@ -27,8 +28,8 @@ import { playReward } from './rewards';
 import { ledgerOf, observed, type Ledger } from './stats';
 import { ruleOn } from './compat';
 import {
-  DAY_LIMITS, FUNDS, LAND_LIMIT_MONTHS, VICTORY_MULTIPLES,
-  type CoopSide, type FacilityOff, type GameSettings, type Option, type Player, type TurnAnswer, type SettleAnswer, type SettleOpt,
+  DAY_LIMITS, FUNDS, LAND_LIMIT_MONTHS, PRICE_INTERVALS, VICTORY_MULTIPLES,
+  type Ask, type CoopSide, type FacilityOff, type GameSettings, type Option, type Player, type TurnAnswer, type SettleAnswer, type SettleOpt,
 } from './types';
 
 export type { Flow } from './flow';
@@ -434,7 +435,7 @@ export const DOOR_STEP = { on: true };
 /** Test hook (regional-golden.test.ts): the holiday gift cards (holidayGift, 2026-11-03) off, as every game before them. */
 export const HOLIDAY_GIFT = { on: true };
 
-export const FACILITY_MAX_LEVEL = [1, 5, 5, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]; // + 5..9 大富翁城's halls (docs/rules/19), 10..13 歌舞伎町's shops (21), 14 激情歲月's 宣傳站 (24), not in the original
+export { FACILITY_MAX_LEVEL };
 /** Walking/scooter/car/construction speed in px per frame (0x4749d8), used for animation length. */
 export const SPEED = [8, 12, 16, 8];
 /** 派對模式's 乞丐 (Game.beggarRule, the user 2026-11-08): what a beggar asks of each player met, and the cash to come back. */
@@ -790,6 +791,11 @@ export class Game {
    * the original rule. Same rand() count as the original.
    */
   walkNext(p: number, at: number, from: number): number {
+    if (this.board.mapId === SAIL_BAY) {
+      const next = this.peekNext(p, at, from);
+      delete this.players[p].forkExit;
+      return next;
+    }
     const steered = this.rules?.steer?.(this, p, at, from);   // 盛世起航 · 航海圖 (no rand() drawn there)
     if (steered) return steered;
     if (!this.forks.isFork(at)) return this.nextNode(at, from);
@@ -804,6 +810,11 @@ export class Game {
    * (Forks.walk, one per predicted route): a fork met again on the same route goes the way it then will (14 §2).
    */
   peekNext(p: number, at: number, from: number, walk?: ForkWalk): number {
+    if (this.board.mapId === SAIL_BAY) {
+      // One draw per step, including the first step after a player picked an exit.
+      const random = this.nextNode(at, from);
+      return this.forks.picked(p, at, from) ?? random;
+    }
     const steered = this.rules?.steer?.(this, p, at, from);
     if (steered) return steered;
     if (!this.forks.isFork(at)) return this.nextNode(at, from);
@@ -1070,8 +1081,23 @@ export class Game {
 
   // ---------------------------------------------------------------- shared property helpers
 
-  /** A facility's top level (topped out: no more floors, the fireworks). */
+  /** Maps with their own facilities and the world campaign keep their own building rules. */
+  get facilityChoices(): readonly number[] {
+    return this.world || this.rules?.landOnFacility || this.rules?.facilityNames ? ORIGINAL_FACILITIES : STANDARD_FACILITIES;
+  }
+
+  *chooseFacility(a: Extract<Ask, { t: 'facility-type' }>): Flow<number> {
+    const type = yield ask(a);
+    return typeof type === 'number' && this.facilityChoices.includes(type) ? type : a.cancellable ? -1 : 0;
+  }
+
   facilityTop(f: Facility): number { return this.rules?.facilityTop?.(f) ?? FACILITY_MAX_LEVEL[f.type]; }
+
+  /** The computer also targets demolished plots that can be rebuilt into a multi-level facility. */
+  canDevelopFacility(f: Facility): boolean {
+    const top = this.facilityTop(f);
+    return top > 1 && f.level < top;
+  }
 
   /** Free upgrade fcn_0040b110 (docs/rules/02 §3.2): returns the new level | 0x80 when topped out, or -1. */
   freeUpgrade(ref: number): number {
@@ -1099,7 +1125,7 @@ export class Game {
   *buildEmptyPlot(p: Player, f: Facility): Flow<number> {
     const only = this.isHuman(p) && this.rules?.pickFacilityType ? yield* this.rules.pickFacilityType(this, p, f) : this.rules?.facilityType?.(f);
     f.type = only !== undefined ? only : this.isHuman(p)
-      ? Math.max(0, Math.min(4, Number(yield ask({ t: 'facility-type', p: p.id, price: 0 })) || 0))
+      ? yield* this.chooseFacility({ t: 'facility-type', p: p.id, price: 0 })
       : f.owner === p.id + 1 ? (this.smartAi(p) ? this.smart.facilityType(p, f) : this.rng.rand() % 4 + 1) : 0;
     f.level = 1;
     return 1 | (f.level >= this.facilityTop(f) ? 0x80 : 0);
@@ -1269,18 +1295,54 @@ export class Game {
   }
   /** True while the day is settled (nobody's turn: `current` already names the next day's first player). */
   settling = false;
+
+  get priceInterval(): number | undefined {
+    const i = this.settings.priceIntervalIndex;
+    if (i === undefined || this.world || this.rules?.noPriceIndex || this.rules?.chipsOnly) return undefined;
+    return PRICE_INTERVALS[i];
+  }
+
+  /** At the final settlement the race runs before the victory check, the lottery after it. */
+  get ticketDeadline(): number {
+    if (!ruleOn(this.settings.level, 'ticket-deadline')) return Infinity;
+    const limit = this.challenge ? (this.settings.challengeYears ?? 0) * 365 : this.rules?.endless ? 0 : this.daysLimit;
+    return Math.min(limit || Infinity, this.settleOn && this.settleDay ? this.settleDay : Infinity);
+  }
+
+  get managementFee(): number {
+    return MANAGEMENT_FEE * (this.priceInterval ? this.priceIndex : 1);
+  }
+
+  private *collectManagementFees(): Flow {
+    const fee = this.managementFee;
+    for (const f of this.board.facilities) {
+      if (f.type !== SECURITIES_CENTER || !f.level || !f.owner || (f.tmpState & 0xf)) continue;
+      const owner = this.players[f.owner - 1];
+      if (!owner.whoPlays || owner.bankrupt) continue;
+      for (const p of this.players) {
+        if (!p.whoPlays || p.bankrupt || p === owner || this.teammates(p, owner)) continue;
+        // Daily fees never force a sale of shares or property.
+        const amount = Math.min(fee, Math.max(0, p.cash) + Math.max(0, p.bank));
+        if (amount) yield* this.transfer(p.id, owner.id, amount, 0, '證券中心管理費', true);
+      }
+    }
+  }
+
   private *settleDayNow(): Flow {
     const { date, newMonth } = nextDay(this.date);
     this.date = date;
     this.daysElapsed += 1;
     yield* horseRace(this);
+    // Charge the ending day at its own rate. The day event also triggers real-time autosaves.
+    yield* this.collectManagementFees();
+    if (this.priceInterval && (!this.daysLimit || this.daysElapsed < this.daysLimit)) this.updatePriceIndex();
     this.stats?.newDay(this.players, p => this.wealth(p), [this.board], this.daysElapsed);
     yield { t: 'day', date, newMonth };
     this.challengeTracker?.newDay();
     yield* this.checkVictory();
     if (this.over) return;
     this.rules?.daily?.(this); // 大富翁城 (docs/rules/19): no stock market, nothing denied on sale
-    this.updatePriceIndex();
+    if (!this.priceInterval) this.updatePriceIndex();
     // The original reseeds from the clock here; the remake derives the seed from the game seed and day.
     this.rng.reseed(daySeed(this.rollSeed(), this.daysElapsed));
     yield* this.stocks.daily();
@@ -1361,6 +1423,8 @@ export class Game {
   /** Price index _rich4_update_price_index (docs/rules/02 §1): only ever rises. */
   updatePriceIndex() {
     if (this.rules?.noPriceIndex) { this.priceIndex = 1; return; }
+    const interval = this.priceInterval;
+    if (interval) { this.priceIndex = 1 + Math.floor(this.daysElapsed / interval); return; }
     const living = this.living();
     if (!living.length) return;
     const avg = Math.trunc(living.reduce((s, p) => s + this.wealth(p), 0) / living.length);
@@ -1613,7 +1677,6 @@ export class Game {
         else if (a.action === 'nav') { if (this.rules?.turnNav) yield* this.rules.turnNav(this, p, String(a.to ?? '')); }
         else if (a.action === 'card') yield* this.cards.humanUse(p, a.id);
         else if (a.action === 'tool') yield* this.tools.humanUse(p, [], a.id);
-        else if (a.action === 'casino') yield* casinoMenu(this, p);
         // Leaving the stock screen or the trade board checks for a new bank operator (rich4_ui_stock.asm:3043,
         // rich4_ui_sale.asm:5627).
         else if ((a.action === 'stock' || a.action === 'trade') && this.isBeggar(p)) yield* this.say(p.id, '乞丐不能買賣股票和地產');
@@ -1774,11 +1837,18 @@ export class Game {
     const n = this.node(p.node);
     this.checkedIn = false;
     if (p.sleepwalk && n.event !== 0) return;
+    if (this.board.mapId === SAIL_BAY && this.isHuman(p) && !p.sleepwalk && this.forks.isFork(n.id)) {
+      const exits = openExits(n).filter(id => id !== p.lastNode);
+      const id = yield ask({ t: 'pick-node', p: p.id, title: '岔路口，選擇下次出發方向', nodes: exits, cancellable: false, onScreen: true });
+      if (typeof id === 'number' && exits.includes(id)) p.forkExit = { at: n.id, from: p.lastNode, to: id };
+    }
     if (this.isBeggar(p)) { yield* this.beggarLands(p, n); return; }
     if (this.rules?.landSquare && (yield* this.rules.landSquare(this, p, n))) return; // 大富翁城 (docs/rules/19 §4.4)
     switch (n.event) {
       case 0:
-        yield* this.landOnProperty(p, n);
+        if (this.board.specials?.[n.id] === 'club') {
+          if (this.isHuman(p) && !p.sleepwalk) yield* this.indoors(p, casinoMenu(this, p));
+        } else yield* this.landOnProperty(p, n);
         if (!p.whoPlays || this.over) return;
         yield* this.objects.landEffect(p);
         yield* this.tools.construction(p);
@@ -2038,13 +2108,13 @@ export class Game {
         if (cost > p.cash) { if (this.isHuman(p)) yield* this.say(p.id, '您的現金不足！'); return; }
         if (!this.isHuman(p) && !(this.rules?.aiSpend?.(this, p, cost, 'build') ?? (!this.smartAi(p) || this.smart.wantsToBuild(p, cost)))) return;
         const resort = this.world ? this.world.hooks.resort(this) : 1;
-        f.type = this.isHuman(p)
-          ? Math.max(0, Math.min(4, Number(yield ask({ t: 'facility-type', p: p.id, price: cost,
-            ...(resort > 1 ? { text: `建設費用 ${cost} 元・度假勝地：旅館收入×${resort}` } : {}) })) || 0))
+        const type = this.isHuman(p)
+          ? yield* this.chooseFacility({ t: 'facility-type', p: p.id, price: cost,
+            ...(resort > 1 ? { text: `建設費用 ${cost} 元・度假勝地：旅館收入×${resort}` } : {}) })
           : this.rules?.aiFacilityType?.(this, p, f) ?? (this.smartAi(p) ? this.smart.facilityType(p, f) : this.rng.rand() % 4 + 1);
-        // A computer builds a hotel in a resort city (the draw above is kept, so the rand() sequence is the same).
-        if (resort > 1 && !this.isHuman(p)) f.type = 1;
         if (!(yield* this.rtStill(p, cost, () => (f.owner !== me ? `${f.name}已經不是你的了` : f.level ? '已經蓋好了' : null)))) return;
+        // A failed investment keeps the chosen type on the empty plot. Only built centers can collect fees.
+        f.type = resort > 1 && !this.isHuman(p) ? 1 : type;
         if (yield* this.investmentBlocked(p)) return;
         f.level = 1;
         p.cash -= cost;

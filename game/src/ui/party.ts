@@ -25,7 +25,7 @@ import { bars, grade } from './party-hud';
 import { findLan, lanSupported, type LanServer } from './lan-find';
 import { gameStart, setReportName, watchErrors } from './party-report';
 import { SAIL_BAY } from '../core/board';
-import { RULE_ITEMS, RULE_LABELS } from './rule-options';
+import { PRICE_HINT, RULE_ITEMS, RULE_LABELS } from './rule-options';
 import { roomLevel, sameVersion, verOf } from './party-version';
 import { inlineChat } from './party-chat';
 import { mapCards } from './party-maps';
@@ -45,7 +45,7 @@ const keepCharacter = (c: number) => { try { localStorage.setItem(KEY, String(c)
 const NICK_KEY = 'rich4.party.name';
 const myNick = () => { try { return cleanNick(localStorage.getItem(NICK_KEY)); } catch { return ''; } };
 const keepNick = (s: string) => { try { localStorage.setItem(NICK_KEY, s); } catch { /* not kept */ } persist(); };
-const newRoom = () => new Room({ name: myNick() || CHARACTERS[myCharacter()].name, character: myCharacter(), region: myRegion(), cc: myCountry(), nick: myNick() || undefined });
+const newRoom = () => new Room({ name: myNick() || CHARACTERS[myCharacter()].name, character: myCharacter(), ...(lanBuild ? {} : { region: myRegion(), cc: myCountry() }), nick: myNick() || undefined });
 
 export interface PartyDeps {
   app: HTMLElement; bank: SpriteBank; maps: MapInfo[];
@@ -60,20 +60,21 @@ export interface PartyDeps {
  * 延遲上限 any more.
  */
 type SetKey = keyof typeof RULE_LABELS | 'turnSec';
-const SET_KEYS: SetKey[] = ['fundIndex', 'traffic', 'landLimitIndex', 'daysLimitIndex', 'victoryIndex', 'turnSec'];
+const SET_KEYS: SetKey[] = ['fundIndex', 'traffic', 'landLimitIndex', 'daysLimitIndex', 'victoryIndex', 'turnSec', 'priceIntervalIndex'];
 const SET_LABEL = (k: SetKey) => (k === 'turnSec' ? '等待時間' : RULE_LABELS[k]);
 const SET_ITEMS = (k: SetKey): readonly string[] => (k === 'turnSec' ? TURN_SECONDS.map(s => `${s} 秒`) : RULE_ITEMS[k]);
-function rulesHtml(rules: PartyRules, host: boolean, rt = false, sea = false): string {
+function rulesHtml(rules: PartyRules, host: boolean, rt: boolean, map: string): string {
+  const sea = seaMap(map), prices = !sea && Number(map) !== FINALE_MAP;
   // 即時制: no day or money target, no time per decision (docs/rules/31)
   // 盛世起航: ships only — no ride, no land or day limit, no money target (party-net.ts seaMap)
-  const keys = SET_KEYS.filter(k => !(rt && (k === 'daysLimitIndex' || k === 'victoryIndex' || k === 'turnSec')) && !(sea && k !== 'fundIndex' && k !== 'turnSec'));
+  const keys = SET_KEYS.filter(k => (prices || k !== 'priceIntervalIndex') && !(rt && (k === 'daysLimitIndex' || k === 'victoryIndex' || k === 'turnSec')) && !(sea && k !== 'fundIndex' && k !== 'turnSec'));
   return `<div class="pt-tiles">${keys.map(k => {
     const v = SET_ITEMS(k)[rules[k]];
     // .pt-tin: laid out by the tile's own width (party.css): one line where it fits, else the label above.
     return `<div class="pt-tile"><div class="pt-tin"><span>${SET_LABEL(k)}</span>${host
       ? `<div class="pt-step"><button data-rule="${k}" data-d="-1" aria-label="上一個">‹</button><b>${v}</b><button data-rule="${k}" data-d="1" aria-label="下一個">›</button></div>`
       : `<b>${v}</b>`}</div></div>`;
-  }).join('')}</div>`;
+  }).join('')}${prices ? `<div class="pt-hint">${PRICE_HINT}</div>` : ''}</div>`;
 }
 /** 追加玩法 (party-net.ts EXTRAS) that apply to the room (乞丐 not in 即時制). */
 const extrasFor = (rt: boolean, sea = false) => EXTRAS.filter(x => !(rt && 'turnBased' in x && x.turnBased) && !(sea && x.bit & SEA_NO_EXTRAS));
@@ -326,7 +327,7 @@ export function openParty(d: PartyDeps, invitedRoom = ''): void {
             ${me ? '' : `<button class="chip pt-kick${voted ? ' on' : ''}" data-kick="${x.m.id}"${voted ? ' disabled' : ''}>請出 ${votes?.size ?? 0}/2</button>`}</div>`;
         }).join('')}</div>
         <div class="pt-mapline">${(src => src ? `<img src="${src}" alt="">` : '')(mapThumb(r.map))}<span>地圖</span><b>${esc(mapName(r.map))}</b></div></div>
-        <div class="pt-half">${rulesHtml(r.rules, host, rtRoom(r), seaMap(r.map))}
+        <div class="pt-half">${rulesHtml(r.rules, host, rtRoom(r), r.map)}
         ${co ? choiceRow('電腦人數', Array.from({ length: coMax }, (_, k) => ({ v: k + 1, text: `${k + 1}` })), co, host, 'cn')
           : host && coMax > 0 ? choiceRow('電腦補位', [...fillOptions.filter(v => v > r.members.length).map(v => ({ v, text: `補滿${v}人` })), ...(r.rules.dropIn ? [] : [{ v: 0, text: '不要電腦' }])], fill, true, 'fill') : ''}
         ${rtMapOk(Number(r.map)) ? choiceRow('玩法', [{ v: 0, text: '回合制' }, { v: 1, text: '即時制（測試版）' }], r.rules.realtime, host, 'rt', r.rules.realtime ? ' hot on' : ' hot') : ''}

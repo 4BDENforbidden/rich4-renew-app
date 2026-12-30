@@ -465,7 +465,7 @@ export class Realtime {
   private afterStep(running: Lane) {
     const g = this.g, n = g.players.filter(p => p.bankrupt).length;
     if (n <= this.broke) return;
-    if (!g.rules?.noPriceIndex) for (let k = this.broke; k < n; k++) g.priceIndex *= 2;
+    if (!g.priceInterval && !g.rules?.noPriceIndex) for (let k = this.broke; k < n; k++) g.priceIndex *= 2;
     this.broke = n;
     for (const l of [...this.lanes, ...this.sides]) {
       if (l.p < 0 || l === running || !g.players[l.p].bankrupt) continue;

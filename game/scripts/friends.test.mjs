@@ -15,6 +15,7 @@ function fixture(t) {
   const web = join(base, 'web');
   mkdirSync(join(web, 'assets'), { recursive: true });
   writeFileSync(join(web, 'index.html'), 'game');
+  writeFileSync(join(web, 'changelog.json'), '[{"title":"Test"}]');
   const assets = Object.fromEntries(folders.map(name => {
     const p = join(base, name);
     mkdirSync(p);
@@ -80,12 +81,14 @@ test('friends require an independent invitation, approval and a matching WebSock
   guest.cookie = cookie.split(';')[0];
   const approval = { 'x-slot': slot.id, 'x-pin': JSON.parse(result.body).pin };
   assert.equal((await visit('/assets/maps/maps.json')).status, 403);
+  assert.equal((await visit('/changelog.json')).status, 403);
   assert.equal((await admin('/approve', { ...approval, 'x-pin': 'wrong' })).status, 409);
   const peer = 'rich4-party-club-u-xyz';
   await assert.rejects(socket(server.endpoint, guest, peer));
   assert.equal((await admin('/approve', approval)).status, 200);
   assert.equal(JSON.parse((await visit('/wait')).body).code, '1234');
   assert.equal((await visit('/')).body, 'game');
+  assert.equal(JSON.parse((await visit('/changelog.json')).body)[0].title, 'Test');
   const map = await visit('/assets/maps/maps.json', { range: 'bytes=0-2' });
   assert.equal(map.status, 206);
   assert.equal(map.body, 'map');

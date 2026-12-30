@@ -16,7 +16,7 @@ const fakeStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k:
 
 const serverFile = fileURLToPath(new URL('../../../tools/private-server/server.cjs', import.meta.url));
 const wsDir = fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url));
-const have = existsSync(wsDir);
+const have = existsSync(serverFile) && existsSync(wsDir);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 describe('私服 addresses', () => {

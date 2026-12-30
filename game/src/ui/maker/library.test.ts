@@ -2,39 +2,42 @@
  * 地圖庫 (tools/party-relay/maps.mjs): only a map its maker won on goes in, under the maker's name; the server reads the
  * win the way the game writes it (model.ts playHash).
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-// @ts-expect-error — a plain .mjs of the relay, no types
-import { openMaps, playHash as serverHash } from '../../../../tools/party-relay/maps.mjs';
-import { existsSync, readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { cleared, fromSample, parseMap, playHash, savedForm } from './model';
 
+// This app checkout does not include the separate map publishing service.
+const service = new URL('../../../../tools/party-relay/maps.mjs', import.meta.url);
+const relay = existsSync(service) ? await import(/* @vite-ignore */ service.href) : null;
 const sample = fileURLToPath(new URL('../../../../editor/site/assets/remake/maker/sample-laiyang.json', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'rich4-maps-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-describe.skipIf(!existsSync(sample))('地圖庫', () => {
-  const m = parseMap(JSON.parse(readFileSync(sample, 'utf8')))!;
+describe.skipIf(!relay || !existsSync(sample))('地圖庫', () => {
+  let m: NonNullable<ReturnType<typeof parseMap>>;
+  beforeAll(() => {
+    m = parseMap(JSON.parse(readFileSync(sample, 'utf8')))!;
+    m.seed = 7;
+  });
 
   it('the sample 梨園萊陽 and maps made from it are refused (the user 2026-11-13)', () => {
-    const lib = openMaps({ dataDir: mkdtempSync(join(tmpdir(), 'rich4-sample-')) });
+    const lib = relay.openMaps({ dataDir: mkdtempSync(join(dir, 'sample-')) });
     const s = parseMap(JSON.parse(readFileSync(sample, 'utf8')))!;
     const won = { ...savedForm(s), cleared: playHash(s) };
     expect(fromSample(s)).toBe(true);
     expect(lib.add(JSON.stringify({ map: won, author: '小梁' }), 'd1')).toEqual({ error: 'sample' });
   });
-  m.seed = 7; // (the tests below: a map of the player's own)
 
   it('the server takes the same fingerprint of a map as the game', () => {
     const sent = JSON.parse(JSON.stringify(savedForm(m)));
-    expect(serverHash(sent)).toBe(playHash(m));
+    expect(relay.playHash(sent)).toBe(playHash(m));
   });
 
   it('a map nobody won is refused; won, it goes in under the maker\'s name; changed, the win no longer counts', () => {
-    const lib = openMaps({ dataDir: dir });
+    const lib = relay.openMaps({ dataDir: dir });
     expect(lib.add(JSON.stringify({ map: savedForm(m), author: '小梁', dev: 'd1' }), 'd1')).toEqual({ error: 'unwon' });
     m.cleared = playHash(m);
     expect(cleared(m)).toBe(true);
@@ -59,7 +62,7 @@ describe.skipIf(!existsSync(sample))('地圖庫', () => {
     expect(lib.add(JSON.stringify({ map: savedForm(m), author: '小梁' }), 'd3')).toEqual({ error: 'unwon' });
   });
   it("the hall: words and contacts kept, plays once a day and flowers once a phone, sorted, the picture", () => {
-    const lib = openMaps({ dataDir: mkdtempSync(join(tmpdir(), 'rich4-hall-')) });
+    const lib = relay.openMaps({ dataDir: mkdtempSync(join(dir, 'hall-')) });
     const won = { ...savedForm(m), cleared: playHash(m) };
     const jpg = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200, 7)]).toString('base64')}`;
     const a = lib.add(JSON.stringify({ map: { ...won, id: 'a' }, author: '小梁', desc: '第一行\n第二行<b>', note: '來玩吧', contact: [{ k: 'wechat', v: 'liang123' }, { k: 'evil', v: 'x' }, { k: 'ig', v: '@l' }, { k: 'tg', v: 't' }], thumb: jpg }), 'd1').id;
@@ -91,15 +94,15 @@ describe.skipIf(!existsSync(sample))('微調 and the win', () => {
     const h = playHash(m);
     m.lots[0].adj = { u: 5, v: -3, a: 0.2, s: 1.2 };
     expect(playHash(m)).toBe(h);
-    expect(serverHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(h);
+    if (relay) expect(relay.playHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(h);
     m.switches = { noGods: true, bankHoliday: true };                   // 特殊規則: a change, the same on the server
     expect(playHash(m)).not.toBe(h);
-    expect(serverHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
+    if (relay) expect(relay.playHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
     delete m.switches;
     const h2 = playHash(m);
     m.plots = [1, 2, 5, 6, 9];                                           // 大型用地's five: a change, the same on the server
     expect(playHash(m)).not.toBe(h2);
-    expect(serverHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
+    if (relay) expect(relay.playHash(JSON.parse(JSON.stringify(savedForm(m))))).toBe(playHash(m));
     delete m.plots;
     expect(playHash(m)).toBe(h2);
     m.nodes[0].cx += 0.3;

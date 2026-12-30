@@ -26,6 +26,7 @@ import { makeThumbs, playMap } from './compile';
 import { covers, drawCompanies, drawLots, drawRoads, drawSquares, drawSteps, drawThings, lotGeom, styleIcon, lotNudge, thingAt } from './layers';
 import { dropThumb, fromSample, notOwn, loadPaint, loadThumb, mapStatus, mapStatusTag, NAME_MAX } from './model';
 import { CELL, COMPANY_KINDS, companyKind, STYLE_NAMES, DEFAULT_LIGHT, DEFAULT_TEX, DEFAULT_WOOD, deleteMap, parseMap, EVENTS, evInfo, G, GROUNDS, LAND_PRICES, cleared, lastMap, listMaps, loadMap, newMap, PLOT_PRICES, ROAD_STYLES, saveMap, setLastMap, SIZE_MAX, SIZE_MIN, type MakerMap, type MkLight, type MkLot, type MkNode, type MkTex, type MkWood } from './model';
+import { lanBuild } from '../net-peer';
 import { browse, fetchLib, giveFlower, libraryBase, played, publish, take, type LibAbout, type LibEntry, type LibSort } from './library';
 import { addPartyLib, inParty, PARTY_LIB_MAX, PARTY_LIB_ON, partyLibs, removePartyLib } from './party-lib';
 import { Woods } from './woods';
@@ -73,7 +74,7 @@ export function openMaker(app: HTMLElement, back: () => void, play: (s: GameSett
       ${resume ? `<button class="candy yes" data-open="${resume.id}">繼續上次的地圖：${esc(resume.name)}</button>` : ''}
       <button class="candy${resume ? '' : ' yes'}" data-a="new">新建地圖</button>
       <button class="candy" data-a="sample">示例地圖：梨園萊陽</button>
-      <button class="candy mk-lib-btn" data-a="lib">創作樂園</button>
+      ${lanBuild ? '' : '<button class="candy mk-lib-btn" data-a="lib">創作樂園</button>'}
     </div>
     <div class="mk-mine"></div>
     <div class="choices"><button class="candy ghost" data-a="back">返回</button></div></div>`;
@@ -1151,7 +1152,7 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
     const ov = document.createElement('div');
     ov.className = 'slots-overlay mk-ov';
     const draw = () => `<div class="msg sheet mk-trial"><div class="ribbon">試玩</div>
-      <ul><li>資金固定 10 萬、點券 0</li><li>不能存檔，隨時可以按「結束試玩」</li><li>可以用「試玩超快」的速度（系統設定裡）</li><li>玩到<b>有一位玩家破產</b>，這張地圖就可以發布</li></ul>
+      <ul><li>資金固定 10 萬、點券 0</li><li>不能存檔，隨時可以按「結束試玩」</li><li>可以用「試玩超快」的速度（系統設定裡）</li>${lanBuild ? '' : '<li>玩到<b>有一位玩家破產</b>，這張地圖就可以發布</li>'}</ul>
       <div class="mk-row"><span>電腦人數</span><div class="chips">${[1, 2, 3].map(k => `<button class="chip${k === n ? ' on' : ''}" data-cpu="${k}">${k} 個</button>`).join('')}</div></div>
       <div class="choices"><button class="candy ghost" data-t="no">取消</button><button class="candy yes" data-t="go">開始試玩</button></div></div>`;
     ov.innerHTML = draw();
@@ -1326,7 +1327,7 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
       ${sec('地圖', [['random', '隨機創建'], ['rename', '改名字'], ['fit', '看整張地圖']])}
       ${sec('玩法', [['deck', '新聞命運卡'], ['stocks', '股票'], ['plots', '大型用地'], ['rules', '特殊規則']])}
       ${sec('外觀', [['wood', '樹林樣式'], ['tex', '地面紋理'], ['light', '光影設定']])}
-      <div class="mk-menu-grid two"><button class="candy" data-m="grid">${gl.grid ? '隱藏格線' : '顯示格線'}</button><button class="candy" data-m="publish">${m.published ? '更新到創作樂園' : '發布到創作樂園'}</button></div>
+      <div class="mk-menu-grid two"><button class="candy" data-m="grid">${gl.grid ? '隱藏格線' : '顯示格線'}</button>${lanBuild ? '' : `<button class="candy" data-m="publish">${m.published ? '更新到創作樂園' : '發布到創作樂園'}</button>`}</div>
       <div class="mk-menu-grid two"><button class="candy ghost" data-m="close">繼續畫</button><button class="candy no" data-m="quit">存檔並離開</button></div></div>`;
     root.append(ov);
     ov.addEventListener('click', e => {

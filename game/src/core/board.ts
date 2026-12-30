@@ -247,6 +247,17 @@ export function parseBoard(raw: RawMap): Board {
   if (raw.stock_names?.length === 12) board.stockNames = [...raw.stock_names];
   if (raw.stock_group != null) board.stockGroup = (((raw.stock_group | 0) % 8) + 8) % 8;
   if (raw.specials) board.specials = Object.fromEntries(Object.entries(raw.specials).map(([k, v]) => [Number(k), v]));
+  // 三帆灣 marks its own casinos. On other city maps use empty road dots, leaving every plot and event intact.
+  if (raw.map_id !== SAIL_BAY && raw.map_id < 1000 && !raw.sea_keys) {
+    const road = nodes.filter(n => !n.ref && !n.event && (n.aux === 33 || n.aux === 36) && !board.specials?.[n.id]);
+    const [first] = road;
+    if (first) {
+      board.specials ??= {};
+      board.specials[first.id] = 'club';
+      const second = road.find(n => Math.hypot(n.x - first.x, n.y - first.y) >= worldSize(board) / 3);
+      if (second) board.specials[second.id] = 'club';
+    }
+  }
   if (raw.sea_keys) board.seaKeys = Object.fromEntries(Object.entries(raw.sea_keys).map(([k, v]) => [Number(k), v]));
   if (raw.levels) {
     const l = raw.levels;

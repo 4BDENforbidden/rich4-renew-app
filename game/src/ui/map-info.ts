@@ -7,9 +7,11 @@
  * The original closes it as soon as the mouse moves or is released; on a touch screen it stays 3 s or until
  * the next press. Event squares get a line about what they do (the original shows nothing for them).
  */
-import { CQ_FAC_NAMES, CQ_MAP } from '../core/chongqing';
+import { CQ_MAP } from '../core/chongqing';
+import { facilityEffect, facilityName } from './facilities';
 import type { Game } from '../core/game';
 import { eventName } from '../core/game';
+import { MAX_STAKE } from '../core/modules/club';
 import { OBJECT_NAMES } from '../core/modules/objects';
 import { toolDef } from '../core/modules/tools';
 import { nodeById } from '../core/board';
@@ -24,7 +26,6 @@ type Pt = { x: number; y: number };
 
 const HOUSE = ['空  地', '平  房', '店  舖', '商  場', '商業大樓', '摩天大樓'];
 const LEVEL = ['０級', '一級', '二級', '三級', '四級', '五級'];
-const FACILITY = ['公  園', '旅  館', '購物中心', '加油站', '研究所', '牛牛館', '二十一點館', '百家樂館', '德州撲克館', '炸金花館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店']; // 5..9 大富翁城's halls (docs/rules/19), 10..13 歌舞伎町's shops (21)
 /** What an event square does (the remake's addition). */
 const EVENT_TEXT: Record<number, string> = {
   2: '停留時播報一則新聞', 3: '停留時抽一張命運', 4: '入獄的人在這裡服刑', 5: '住院的人在這裡休養',
@@ -72,6 +73,7 @@ const QM_EVENT_NAMES: Record<number, string> = {
 
 /** 長安's own squares (Board.specials, core/changan.ts): their names and what they do. */
 const SPECIAL_TEXT: Record<string, string[]> = {
+  club: ['賭場', '停留可玩輪盤、黑傑克或買馬票', `每次最多 ${MAX_STAKE} 元`],
   exam: ['貢院', '停留時應試答題'], cock: ['鬥雞場', '停留可押注鬥雞'], exile: ['發配所'],
   move: ['小事件', '停留抽一張小事件：前進、後退、轉向……'],
   // 清明上河's (docs/rules/35-qingming.md)
@@ -125,7 +127,7 @@ function find(game: Game, at: Pt, actorPos: (id: number) => Pt | undefined): { p
     // the building and its level on one line, the toll.
     const lines = [land.name, who(land.owner), land.chain ? '連鎖店' : `${(HOUSE[land.level] ?? '').replace(/\s+/g, '')} ${LEVEL[land.level] ?? ''}`];
     if (owned && land.chain) lines.push(`$${pi * 2000}×${b.lands.filter(l => l.chain && l.owner === land.owner).length}`);
-    else lines.push(`$${owned ? (land.tolls[land.level] ?? 0) * pi : land.price}`);
+    else lines.push(`$${owned ? (land.tolls[land.level] ?? 0) * pi : (land.price + land.level * land.perLevel) * pi}`);
     return { pos: land, lines: lines.filter(Boolean) };
   }
   const f = near(b.facilities, 44);
@@ -134,15 +136,16 @@ function find(game: Game, at: Pt, actorPos: (id: number) => Pt | undefined): { p
     const plot = f.name || '';
     const lines = f.note ? [plot] : [plot, who(f.heldBy || f.owner)];
     if (f.note) lines.push(...f.note);   // 盛世起航's villages: the note names the 村長 itself (「村長 xxx」), never a building
-    else if (!f.level && !f.owner) lines.push('空  地');
+    else if (!f.level) lines.push('空  地', f.owner ? '地主再停下可建設' : '');
     else {
-      // 重慶's, 長安's, 清明上河's own names (MapRules.facilityNames)
-      const kind = (game.settings.mapId === CQ_MAP ? CQ_FAC_NAMES[f.type] : f.type < 5 ? game.rules?.facilityNames?.[f.type] : undefined) ?? FACILITY[f.type];
-      if (kind && kind !== plot) lines.push(kind);
-      if (f.type === 3) lines.push('×1000');
-      else if (f.type === 1 || f.type === 2) lines.push(LEVEL[f.level] ?? '', `×${(f.fees[f.level] ?? 0) * pi}`);
-      else if (f.type >= 5 && f.type <= 9 && plotRules(game)) lines.push(LEVEL[f.level] ?? '', `贏錢上限${plotRules(game)!.cap(f.level)}`);   // a hall on a player's map (core/plots.ts)
-      else if (f.type === 4) lines.push(LEVEL[f.level] ?? '', f.labTool ? toolDef(game.tools.labToolId(f.labTool))?.name ?? '' : '');
+      const kind = facilityName(game, f.type);
+      const level = game.facilityTop(f) > 1 ? LEVEL[f.level] : '';
+      lines.push([kind === plot ? '' : kind, level].filter(Boolean).join(' '));
+      lines.push(...facilityEffect(game, f.type).split('，'));
+      if (f.type === 1 || f.type === 2) lines.push(`基礎費用 ${f.fees[f.level] * pi} 元${f.type === 1 ? '／天' : ''}`);
+      else if (f.type === 3 && game.settings.mapId !== CQ_MAP && game.settings.mapId !== QINGMING_MAP) lines.push(`機車每點 ${500 * pi} 元`);
+      else if (f.type >= 5 && f.type <= 9 && plotRules(game)) lines.push(`贏錢上限${plotRules(game)!.cap(f.level)}`);
+      else if (f.type === 4 && f.labDays) lines.push(`${toolDef(game.tools.labToolId(f.labTool))?.name}・還需 ${f.labDays} 天`);
     }
     return { pos: f, lines: lines.filter(Boolean) };
   }

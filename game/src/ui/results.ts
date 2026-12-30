@@ -4,6 +4,7 @@
  * the statistics ledger of the chosen player (core/stats.ts), and 「儲存到相簿」 / 「分享」 (a picture drawn by
  * results-card.ts), 「下一局」 (pick the next map, next-game.ts) and 「回到主畫面」.
  */
+import { FACILITY_NAMES } from './facilities';
 import { clears, clearStamp } from './clears';
 import { CHARACTERS, playerName } from '../core/characters';
 import { format } from '../core/date';
@@ -25,7 +26,6 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 export const money = (n: number) => Math.trunc(n).toLocaleString('en-US');
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${money(Math.abs(n))}`;
 /** Facility types (02 §4, 大富翁城's halls 5..9). */
-export const FACILITY_NAMES = ['公園', '旅館', '購物中心', '加油站', '研究所', '牛牛館', '二十一點館', '百家樂館', '德州撲克館', '炸金花館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店'];
 const toolName = (id: number) => TOOLS.find(t => t.id === id)?.name ?? `道具${id}`;
 
 const icon = (name: StatIcon, cls = 'rs-ic') => `<img class="${cls}" src="${statIcon(name)}" alt="" onerror="this.remove()">`;

@@ -16,20 +16,21 @@ import { ask, type Flow } from './flow';
 import { PLOT_RULES, type Game, type MapRules } from './game';
 import { CasinoRules, HALL_GAME, HALL_NAMES, HALLS, isHall } from './casino-rules';
 import * as C from './modules/casino';
+import { ORIGINAL_FACILITIES as PLOT_ORIGINAL } from './facilities';
 import type { Player } from './types';
 
 /** The original five (the order of the original's picker). */
-export const PLOT_ORIGINAL = [0, 1, 2, 3, 4] as const;
+export { PLOT_ORIGINAL };
 /** How many kinds a map carries. */
 export const PLOT_COUNT = 5;
 
 export interface PlotKind { type: number; name: string; rule: string; hall: boolean }
 const ORIGINAL: [string, string][] = [
-  ['公園', '只有一層，不收任何費用'],
-  ['旅館', '別人停下要住店，按天付住宿費'],
-  ['購物中心', '別人停下要購物，付購物費'],
-  ['加油站', '只有一層，騎車開車的人付加油費'],
-  ['研究所', '地主停下可以研發道具'],
+  ['公園', '停留不收費，不能升級'],
+  ['旅館', '對手住 1～4 天，按天付住宿費'],
+  ['購物中心', '轉盤決定倍數，收費 1～6 倍'],
+  ['加油站', '按骰點收油費，汽車是機車的兩倍，步行免費'],
+  ['研究所', '地主停下選道具，5 天完成研發，升級解鎖更多'],
 ];
 /** Every building a map's maker may choose from, the original five first. */
 export const PLOT_KINDS: readonly PlotKind[] = [

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,9 @@ describe('Traditional → Simplified', () => {
       }
     };
     walk(join(root, 'game/src'));
-    if (existsSync(join(root, 'editor/site/assets'))) walk(join(root, 'editor/site/assets'));
+    // Windows checkouts can represent the editor's symlink as a plain file.
+    const assets = join(root, 'editor/site/assets');
+    if (statSync(assets, { throwIfNoEntry: false })?.isDirectory()) walk(assets);
     expect(runs.size).toBeGreaterThan(1000);
     const bad = [...runs].filter(r => { const c = toSimplified(r); return toSimplified(c) !== c; });
     expect(bad).toEqual([]);
@@ -72,6 +74,12 @@ function play(days: number) {
 }
 
 describe('the language is display only', () => {
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { languages: ['zh-TW'] });
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   it('starts in 繁體 and t() returns the text as is', () => {
     expect(lang()).toBe('hant');
     expect(t('孫小美走了三步')).toBe('孫小美走了三步');

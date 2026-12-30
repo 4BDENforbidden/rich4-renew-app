@@ -2,7 +2,8 @@
  * 查詢 — the player information screen (docs/rules/09 §7.10) with the original's three pages: assets, property
  * (filters 全部 / 住宅區 / 商業區 / 房屋 / 連鎖店) and stocks, for any player picked by tab.
  */
-import { CQ_FAC_NAMES, CQ_MAP } from '../core/chongqing';
+import { SECURITIES_CENTER } from '../core/facilities';
+import { facilityName } from './facilities';
 import { plotRules } from '../core/plots';
 import { CHARACTERS, playerName } from '../core/characters';
 import { day, month, year } from '../core/date';
@@ -19,7 +20,6 @@ import { shrinkText } from './text';
 const money = (n: number) => (chipMode() ? `${Math.trunc(n / 100).toLocaleString('en-US')}籌碼` : `$${Math.trunc(n).toLocaleString('en-US')}`);
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const LAND_STAGES = ['空　地', '平　房', '店　舖', '商　場', '商業大樓', '摩天大樓'];
-const FACILITY_TYPES = ['公園', '旅館', '購物中心', '加油站', '研究所', '牛牛館', '二十一點館', '百家樂館', '德州撲克館', '炸金花館', '居酒屋', '陪酒店', '泡泡浴', '情人酒店']; // 5..9 大富翁城's halls (docs/rules/19), 10..13 歌舞伎町's shops (21)
 const FILTERS = ['全部', '住宅區', '商業區', '房屋', '連鎖店'];
 const PAGES = ['資產', '地產', '股票'];
 
@@ -196,9 +196,9 @@ export class InfoScreen {
       for (const f of board.facilities) {
         if (f.owner !== me) continue;
         rows.push({
-          name: f.name, stage: f.level ? `${(this.game.settings.mapId === CQ_MAP ? CQ_FAC_NAMES[f.type] : this.game.rules?.facilityNames?.[f.type]) ?? FACILITY_TYPES[f.type]}${f.level > 1 ? ` ${f.level}級` : ''}` : '空　地',
+          name: f.name, stage: f.level ? `${facilityName(this.game, f.type)}${f.level > 1 ? ` ${f.level}級` : ''}` : '空　地',
           // (a hall on a player's map, core/plots.ts: what a visitor may win there at most, as 大富翁城's list shows)
-          price: f.price * F, fee: f.level && f.type >= 5 && f.type <= 9 && plotRules(this.game) ? plotRules(this.game)!.cap(f.level) : (f.fees[f.level] ?? 0) * F, lease: lease(f.expire), facility: true,
+          price: f.price * F, fee: f.level && f.type === SECURITIES_CENTER ? g.managementFee : f.level && f.type >= 5 && f.type <= 9 && plotRules(this.game) ? plotRules(this.game)!.cap(f.level) : (f.fees[f.level] ?? 0) * F, lease: lease(f.expire), facility: true,
         });
       }
     }

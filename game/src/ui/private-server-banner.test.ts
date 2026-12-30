@@ -15,7 +15,7 @@ import { openOutside, probe, reportServer, serverTicker } from './private-server
 import { bannerSrc, cleanBanner, cleanSocials, cleanTicker, safeLink, socialUrl, tickerHtml } from './private-server-news';
 
 const serverFile = fileURLToPath(new URL('../../../tools/private-server/server.cjs', import.meta.url));
-const have = existsSync(fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url)));
+const have = existsSync(serverFile) && existsSync(fileURLToPath(new URL('../../desktop/node_modules/ws', import.meta.url)));
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Srv = { port: number; stop(): void; cfg: { adminToken: string } };
 
@@ -24,7 +24,7 @@ const JPG = Buffer.concat([Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.al
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([40, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(40, 3)]);
 
 describe.skipIf(!have)('私服 Banner and 介紹 (server)', () => {
-  const { startServer } = createRequire(import.meta.url)(serverFile) as { startServer(o: object): Promise<Srv> };
+  let startServer: (o: object) => Promise<Srv>;
   const dir = mkdtempSync(join(tmpdir(), 'rich4-banner-'));
   const file = join(dir, 'rich4-server.json');
   let srv: Srv, base = '';
@@ -35,6 +35,7 @@ describe.skipIf(!have)('私服 Banner and 介紹 (server)', () => {
   const get = (p: string, h: Record<string, string> = {}) => fetch(`${base}${p}`, { headers: h });
 
   beforeAll(async () => {
+    startServer = createRequire(import.meta.url)(serverFile).startServer;
     writeFileSync(file, JSON.stringify({ name: '宣傳服', port: 0, password: 'pw9' }));
     srv = await startServer({ config: file, log: () => {} });
     base = `http://127.0.0.1:${srv.port}`;

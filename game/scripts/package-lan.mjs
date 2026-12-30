@@ -53,8 +53,8 @@ for (const file of ['scripts/lan.mjs', 'scripts/tunnel.mjs', 'scripts/game-files
 addTree(files, 'node_modules/ws', 'runtime/node_modules/ws');
 
 // Keep the corresponding project source and notices out of the web server.
-for (const file of ['LICENSE', 'THIRD_PARTY.md', 'README.md']) sources[file] = readFileSync('../' + file);
-for (const file of ['package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'scripts/package-lan.mjs', 'scripts/lan-readme.txt', 'scripts/friends.test.mjs']) {
+for (const file of ['LICENSE', 'THIRD_PARTY.md', 'README.md', 'CHANGELOG.md']) sources[file] = readFileSync('../' + file);
+for (const file of ['package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'scripts/package-lan.mjs', 'scripts/changelog.mjs', 'scripts/lan-readme.txt', 'scripts/friends.test.mjs']) {
   sources['game/' + file] = readFileSync(file);
 }
 addTree(sources, 'src', 'game/src');

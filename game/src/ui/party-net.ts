@@ -18,7 +18,7 @@
  * room and every phone looking at the list connects to it, and when it goes another one takes the id over and the
  * rooms announce themselves again.
  */
-import { DAY_LIMITS, FUNDS, type GameSettings, type SettleAnswer, type SettleOpt, type StockOrder } from '../core/types';
+import { DAY_LIMITS, DEFAULT_PRICE_INTERVAL_INDEX, FUNDS, PRICE_INTERVALS, type GameSettings, type SettleAnswer, type SettleOpt, type StockOrder } from '../core/types';
 import { LEVERAGE } from '../core/modules/stocks';
 import { LOCAL_DOING } from './party-doing';
 import { SAIL_BAY } from '../core/board';
@@ -126,6 +126,7 @@ export interface PartyRules {
   maxPing: number;
   /** 等待時間 (the user 2026-11-03): TURN_SECONDS[i] seconds for each of a player's decisions. */
   turnSec: number;
+  priceIntervalIndex: number;
   /** 電腦難度 of the computers filling the seats (the user 2026-11-03): 0 簡單, 1 中等, 2 困難 (as before), 3 地獄. */
   aiLevel: number;
   /**
@@ -199,14 +200,14 @@ export const PING_LIMITS = [0, 150, 250, 400];
 /** 挑戰模式's choices (as the new game's). */
 export const PARTY_CHALLENGE = ['關', '每月1張', '每月2張', '完成就抽'];
 /** As every 派對模式 game started before the rules could be picked: 20萬, 步行, no limits. */
-export const DEFAULT_RULES: Readonly<PartyRules> = { fundIndex: 1, traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, victoryIndex: 0, challenge: 0, maxPing: 0, turnSec: 5, aiLevel: 2, dropIn: 0, realtime: 0, rtLen: 0, extras: ALL_EXTRAS };
+export const DEFAULT_RULES: Readonly<PartyRules> = { fundIndex: 1, traffic: 0, landLimitIndex: 0, daysLimitIndex: 0, priceIntervalIndex: DEFAULT_PRICE_INTERVAL_INDEX, victoryIndex: 0, challenge: 0, maxPing: 0, turnSec: 5, aiLevel: 2, dropIn: 0, realtime: 0, rtLen: 0, extras: ALL_EXTRAS };
 /** Rules as kept: each a whole number in its range, else the default. */
 export function cleanRules(r: unknown): PartyRules {
   const o = (r ?? {}) as Record<string, unknown>;
   const at = (k: Exclude<keyof PartyRules, 'pace' | 'custom' | 'coop'>, n: number) => { const v = o[k]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? v as number : DEFAULT_RULES[k]; };
   // 協同作戰 has no 途中加入 (a joiner taking a computer's seat would change sides): the one turns the other off
   const coop = Number.isInteger(o.coop) && (o.coop as number) >= 1 && (o.coop as number) <= COOP_MAX ? { coop: o.coop as number } : {};
-  return { fundIndex: at('fundIndex', FUNDS.length), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', DAY_LIMITS.length), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: coop.coop ? 0 : at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}), ...coop, ...(o.custom ? (c => (customCount(c) ? { custom: c } : {}))(cleanCustom(o.custom)) : {}) };
+  return { fundIndex: at('fundIndex', FUNDS.length), traffic: at('traffic', 3) as 0 | 1 | 2, landLimitIndex: at('landLimitIndex', 6), daysLimitIndex: at('daysLimitIndex', DAY_LIMITS.length), priceIntervalIndex: at('priceIntervalIndex', PRICE_INTERVALS.length), victoryIndex: at('victoryIndex', 6), challenge: at('challenge', PARTY_CHALLENGE.length), maxPing: at('maxPing', PING_LIMITS.length), turnSec: at('turnSec', TURN_SECONDS.length), aiLevel: at('aiLevel', AI_LEVELS.length), dropIn: coop.coop ? 0 : at('dropIn', 2), realtime: at('realtime', 2), rtLen: at('rtLen', RT_LENGTHS.length), extras: at('extras', ALL_EXTRAS + 1), ...(o.pace === 0 || o.pace === 2 ? { pace: o.pace } : {}), ...coop, ...(o.custom ? (c => (customCount(c) ? { custom: c } : {}))(cleanCustom(o.custom)) : {}) };
 }
 /** Host: the room's next game on `map` (換地圖): the same seats and rules, a new seed; `players` as they are now. */
 export function nextGameMsg(r: Room, players: GameSettings['players'], map: number, seed: number): StartMsg | null {

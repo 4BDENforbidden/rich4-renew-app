@@ -9,6 +9,7 @@
  * reads as the notice did (+1); one just set or raised reads as set. 住宿 always reads +1 (the day it starts is a day of
  * the stay: 「住宿3天」 stores 2). The rest count plain days left (gods, 工程車, a street's 漲價 / 查封, the maps' news).
  */
+import { facilityName } from './facilities';
 import type { Game } from '../core/game';
 import { OBJECT_NAMES, OBJ } from '../core/modules/objects';
 import { daysBetween } from '../core/date';
@@ -150,11 +151,10 @@ export function timedStatuses(g: Game, memo: StatusMemo = new StatusMemo()): Tim
     const kind = l.tmpState & 0xf ? '查封' : '漲價';
     streets.set(`land:${l.name}:${kind}`, { text: `${l.name} ${kind}`, left: l.tmpState >> 4 });
   }
-  const facNames = g.rules?.facilityNames ?? ['公園', '旅館', '購物中心', '加油站', '研究所'];
   for (const f of g.board.facilities) {
     if (!(f.tmpState >> 4)) continue;
     const kind = f.tmpState & 0xf ? '查封' : '漲價';
-    streets.set(`fac:${f.id}:${kind}`, { text: `${f.name || facNames[f.type] || '大地'} ${kind}`, left: f.tmpState >> 4 });
+    streets.set(`fac:${f.id}:${kind}`, { text: `${f.name || facilityName(g, f.type) || '大地'} ${kind}`, left: f.tmpState >> 4 });
   }
   for (const [key, s] of streets) add({ key, ...s, unit: '天' });
 
