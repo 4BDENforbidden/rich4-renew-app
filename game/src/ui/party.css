@@ -399,21 +399,11 @@
 .party-bar .pb-away.lit { background: #e8590c; }
 .party-bar .pb-away em { font-style: normal; font-size: 10px; }
 
-/* 聯絡方式 (the user 2026-11-08): the button by the name, its sheet, the faces that open a player's card, the card */
-.pt-cin2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; min-width: 0; }
-.pt-cbtn { white-space: nowrap; }
 .pt-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .pt-card .pt-cv { width: 100%; box-sizing: border-box; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border-radius: 10px; border: 2px solid #ffe14a; background: #fff; color: #333; }
 .pt-card .pt-cv:disabled { opacity: .45; }
-.pt-seat[data-who] { cursor: pointer; }
-.net-hud .nh-row { pointer-events: auto; cursor: pointer; }
-.nh-c { font-style: normal; margin-left: 3px; color: #8fffb0; }
-.pc-person img[data-who], .pc-contact { cursor: pointer; }
-.pc-person small.pc-contact { display: block; margin: 2px 0 0; opacity: 1; color: #8fffb0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-card-ov { z-index: 60; }
 .msg.sheet.pt-card { width: min(320px, 92vw); align-items: center; text-align: center; gap: 8px; padding: 18px 16px 14px; }
-.pt-card img { width: 64px; height: 64px; border-radius: 50%; background: #fff; }
-.pt-card b { font-size: 18px; font-weight: 400; color: #ffe14a; }
 .pt-card-c { margin: 0; font-size: 17px; color: #fff; word-break: break-all; user-select: text; -webkit-user-select: text; }
 .pt-card-c.none { opacity: .7; font-size: 14px; }
 

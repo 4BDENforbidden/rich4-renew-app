@@ -26,7 +26,7 @@ import { makeThumbs, playMap } from './compile';
 import { covers, drawCompanies, drawLots, drawRoads, drawSquares, drawSteps, drawThings, lotGeom, styleIcon, lotNudge, thingAt } from './layers';
 import { dropThumb, fromSample, notOwn, loadPaint, loadThumb, mapStatus, mapStatusTag, NAME_MAX } from './model';
 import { CELL, COMPANY_KINDS, companyKind, STYLE_NAMES, DEFAULT_LIGHT, DEFAULT_TEX, DEFAULT_WOOD, deleteMap, parseMap, EVENTS, evInfo, G, GROUNDS, LAND_PRICES, cleared, lastMap, listMaps, loadMap, newMap, PLOT_PRICES, ROAD_STYLES, saveMap, setLastMap, SIZE_MAX, SIZE_MIN, type MakerMap, type MkLight, type MkLot, type MkNode, type MkTex, type MkWood } from './model';
-import { browse, CONTACT_KINDS, fetchLib, giveFlower, libraryBase, played, publish, take, type LibAbout, type LibEntry, type LibSort } from './library';
+import { browse, fetchLib, giveFlower, libraryBase, played, publish, take, type LibAbout, type LibEntry, type LibSort } from './library';
 import { addPartyLib, inParty, PARTY_LIB_MAX, PARTY_LIB_ON, partyLibs, removePartyLib } from './party-lib';
 import { Woods } from './woods';
 import './maker.css';
@@ -140,7 +140,7 @@ const keepFlower = (id: string) => { try { const l = JSON.parse(localStorage.get
 /**
  * 地圖庫 (the user 2026-11-12: make the hall look good): cards with each map's picture, its maker, how often played,
  * its flowers and downloads; sorted by 最熱門 (plays), 最多花 or 最新; a card opens the map's page — the maker's 說明,
- * 寄語 and contacts, 送花 and 下載.
+ * 寄語, 送花 and 下載.
  */
 function librarySheet(app: HTMLElement, back: () => void, play: (s: GameSettings) => void) {
   const ov = document.createElement('div');
@@ -181,13 +181,12 @@ function librarySheet(app: HTMLElement, back: () => void, play: (s: GameSettings
   const page = (e: LibEntry) => {
     const pg = document.createElement('div');
     pg.className = 'slots-overlay mk-ov';
-    const kind = (k: string) => CONTACT_KINDS.find(x => x[0] === k)?.[1] ?? k;
     const given = gaveFlower(e.id);
     pg.innerHTML = `<div class="msg sheet mk-page"><div class="ribbon">${esc(e.name)}</div>
       <div class="mk-page-body"><div class="mk-page-top">${picOf(e)}<div class="mk-page-info"><p><b>${esc(e.author)}</b> 做的</p><p class="mk-dim">${e.w} × ${e.h} 格・${new Date(e.at).toLocaleDateString()} 發布</p>${stat(e)}</div></div>
       ${e.note ? `<blockquote class="mk-note">${esc(e.note)}<cite>— ${esc(e.author)}</cite></blockquote>` : ''}
       ${e.desc ? `<div class="mk-page-sec"><h4>地圖說明</h4><p class="mk-desc">${esc(e.desc)}</p></div>` : ''}
-      ${e.contact.length ? `<div class="mk-page-sec"><h4>聯絡作者</h4>${e.contact.map(c => `<button class="mk-contact" data-copy="${esc(c.v)}"><span>${kind(c.k)}</span><b>${esc(c.v)}</b><small>點一下複製</small></button>`).join('')}</div>` : ''}</div>
+      </div>
       <div class="choices"><button class="candy ghost" data-g="back">返回</button><button class="candy${given ? ' ghost' : ''}" data-g="flower"${given ? ' disabled' : ''}>${LIB_ICON.flower}${given ? '已送花' : '送花'}</button>${PARTY_LIB_ON ? `<button class="candy" data-g="party">${inParty(e.id) ? '從派對模式移除' : '加到派對模式'}</button>` : ''}<button class="candy" data-g="take"${listMaps().some(x => x.id === `lib-${e.id}`) ? ' disabled>已在我的地圖' : '>下載到我的地圖'}</button><button class="candy yes" data-g="play">${LIB_ICON.play}直接玩</button></div>
       ${PARTY_LIB_ON ? `<p class="mk-deck-hint mk-party-hint">派對模式建房間時可以選加進去的地圖（最多 ${PARTY_LIB_MAX} 張，現在 ${partyLibs().length} 張）</p>` : ''}</div>`;
     app.append(pg);
@@ -195,7 +194,6 @@ function librarySheet(app: HTMLElement, back: () => void, play: (s: GameSettings
       const t = (ev.target as HTMLElement).closest<HTMLElement>('button');
       if (!t) return;
       if (t.dataset.g === 'back') { audio.ui('no'); pg.remove(); return; }
-      if (t.dataset.copy) { void navigator.clipboard?.writeText(t.dataset.copy).then(() => { audio.ui('click'); t.querySelector('small')!.textContent = '已複製'; }).catch(() => {}); return; }
       if (t.dataset.g === 'party') {
         // 加到派對模式 (the user 2026-11-12): three at most; to play another, take one out first
         if (inParty(e.id)) { removePartyLib(e.id); audio.ui('no'); }
@@ -1260,23 +1258,20 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
     return c.toDataURL('image/jpeg', S > 240 ? 0.72 : 0.7);
   }
   /**
-   * 發布到地圖庫 (the user 2026-11-12): the maker's name, the map's 說明 and a 寄語 for its players, and contacts (微信,
-   * LINE, IG, Telegram — up to two, shown on the map's page in the hall); the name and contacts kept for next time.
+   * 發布到地圖庫 (the user 2026-11-12): the maker's name, the map's 說明 and a 寄語 for its players.
    */
   function publishSheet() {
     let mine: Partial<LibAbout> = {}, here: Partial<LibAbout> = {};
     try { mine = JSON.parse(localStorage.getItem('rich4.maker.about') ?? '{}'); here = JSON.parse(localStorage.getItem(`rich4.maker.about.${m.id}`) ?? '{}'); } catch { /* none yet */ }
     let nick = mine.author ?? '';
     try { nick ||= localStorage.getItem('rich4.party.name') ?? ''; } catch { /* none */ }
-    const cs = [...(mine.contact ?? []), { k: 'wechat', v: '' }, { k: 'ig', v: '' }].slice(0, 2);
     const ov = document.createElement('div');
     ov.className = 'slots-overlay mk-ov';
     ov.innerHTML = `<div class="msg sheet mk-pub"><div class="ribbon">${m.published ? '更新到創作樂園' : '發布到創作樂園'}</div>
       <label class="mk-pub-row"><span>作者</span><input data-p="author" maxlength="12" value="${esc(nick)}" placeholder="你的名字"></label>
       <label class="mk-pub-row top"><span>地圖說明</span><textarea data-p="desc" maxlength="300" rows="3" placeholder="這張地圖的特色、玩法、靈感…">${esc(here.desc ?? '')}</textarea></label>
       <label class="mk-pub-row"><span>寄語</span><input data-p="note" maxlength="60" value="${esc(here.note ?? '')}" placeholder="想對來玩的人說的一句話"></label>
-      ${cs.map((c, i) => `<div class="mk-pub-row"><span>${i ? '' : '聯絡方式'}</span><select data-ck="${i}">${CONTACT_KINDS.map(([k, n]) => `<option value="${k}"${k === c.k ? ' selected' : ''}>${n}</option>`).join('')}</select><input data-cv="${i}" maxlength="40" value="${esc(c.v)}" placeholder="選填"></div>`).join('')}
-      <p class="mk-deck-hint">說明、寄語和聯絡方式會顯示在創作樂園裡，所有人都看得到。</p>
+      <p class="mk-deck-hint">說明和寄語會顯示在創作樂園裡，所有人都看得到。</p>
       <div class="choices"><button class="candy ghost" data-p="cancel">取消</button><button class="candy yes" data-p="go">發布</button></div></div>`;
     root.append(ov);
     ov.addEventListener('click', e => {
@@ -1285,11 +1280,10 @@ export function openEditor(app: HTMLElement, m: MakerMap, back: () => void, play
       if (b.dataset.p === 'cancel') { audio.ui('no'); ov.remove(); return; }
       if (b.dataset.p !== 'go') return;
       const val = (k: string) => ov.querySelector<HTMLInputElement>(`[data-p="${k}"]`)!.value.trim();
-      const about: LibAbout = { author: val('author').slice(0, 12), desc: val('desc').slice(0, 300), note: val('note').slice(0, 60),
-        contact: [0, 1].map(i => ({ k: ov.querySelector<HTMLSelectElement>(`[data-ck="${i}"]`)!.value, v: ov.querySelector<HTMLInputElement>(`[data-cv="${i}"]`)!.value.trim().slice(0, 40) })).filter(c => c.v) };
+      const about: LibAbout = { author: val('author').slice(0, 12), desc: val('desc').slice(0, 300), note: val('note').slice(0, 60) };
       if (!about.author) { toast('要填作者名字'); audio.ui('error'); return; }
       try {
-        localStorage.setItem('rich4.maker.about', JSON.stringify({ author: about.author, contact: about.contact }));
+        localStorage.setItem('rich4.maker.about', JSON.stringify({ author: about.author }));
         localStorage.setItem(`rich4.maker.about.${m.id}`, JSON.stringify({ desc: about.desc, note: about.note }));
       } catch { /* not kept */ }
       ov.remove(); toast('發布中…');

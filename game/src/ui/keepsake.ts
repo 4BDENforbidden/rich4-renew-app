@@ -1,5 +1,5 @@
 /**
- * Small things a player sets once and should never have to set again (the user 2026-11-08: 派對模式's name and 聯絡方式):
+ * Small things a player sets once and should never have to set again (the user 2026-11-08: 派對模式's name):
  * on a phone they go into a file next to the saves as well as the web view's storage (which the system may clear), and
  * come back from it at the next start.
  */
@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
 
 const FILE = 'saves/keepsake.json';
 /** The storage keys kept this way. */
-const KEYS = ['rich4.party.name', 'rich4.party.contact'];
+const KEYS = ['rich4.party.name'];
 const fs = () => import('@capacitor/filesystem');
 
 /** Writes the kept keys' values to the file (after one of them changed). */

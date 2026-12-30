@@ -4,7 +4,7 @@
  * relay counts those heard within 35 s (tools/party-relay/relay.mjs /stats). The title only reads the count.
  * Without the relay (unreachable, or none listed) there is no count and nothing is shown.
  */
-import { netConfig, relays } from './net-peer';
+import { friendBuild, netConfig, relays } from './net-peer';
 
 export interface HeadCount { online: number; menu: number; room: number; game: number }
 export type PartyPlace = 'menu' | 'room' | 'game';
@@ -20,6 +20,7 @@ export function deviceId(): string {
 }
 
 async function statsUrl(): Promise<string | null> {
+  if (friendBuild) return null;
   const url = (await relays())[0];
   return url ? `${url.replace(/^ws/, 'http').replace(/\/+$/, '')}/stats` : null;
 }

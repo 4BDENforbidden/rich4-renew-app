@@ -59,7 +59,7 @@ export const lanHost: { urls: string[] } = { urls: [] };
 /** 局域網房間: from now on only that PC's relay (`addr` 「192.168.1.5:8848」), or back to the internet's (''). */
 export function useLan(addr: string) {
   netConfig.lan = !!addr;
-  netConfig.relays = addr ? [`ws://${addr}`] : null;
+  netConfig.relays = addr ? [`${friendBuild && location.protocol === 'https:' ? 'wss' : 'ws'}://${addr}`] : null;
   netConfig.server = null;
   try { localStorage.removeItem('rich4.party.mode'); } catch { /* none */ }
 }
@@ -75,7 +75,8 @@ export function useServer(addr: string, name: string, pw = '') {
  * 私服 passwords); 局域網房間 is never kept.
  */
 const MODE_KEY = 'rich4.party.mode';
-export const lanBuild = import.meta.env.MODE === 'lan';
+export const friendBuild = import.meta.env.MODE === 'friends';
+export const lanBuild = friendBuild || import.meta.env.MODE === 'lan';
 (() => {
   if (lanBuild) { useLan(location.host); return; }
   try {

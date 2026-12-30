@@ -1,5 +1,8 @@
 # 来源与署名
 
+- **Cloudflare cloudflared 2026.12.2** 随 Windows 好友联机包提供官方未修改的独立程序。仅在启动好友联机时运行。来源为 [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2)，Apache License 2.0 见包内 `runtime/LICENSE-cloudflared.txt`。
+- **Node.js** 的 Windows x64 运行环境与许可说明随包提供，详见 `runtime/LICENSE-node.txt`。
+
 - **mytbk/rich4**：https://github.com/mytbk/rich4 ，作者 Iru Cai 及该仓库贡献者。以原样 Git 子模块保存，许可证见 `upstream/rich4/COPYING`（GPL v3）和各文件头。提取器调用其 `csrc/mkf/mkf_decompress.c`；地图字段、事件及股票机制研究引用其反汇编、C代码与格式文档。子模块内第三方文件保留原通知。
 - **Pillow**：图像处理依赖，通过 pip 安装，未复制其源码。
 - **Wine / WineskinCX**：本地试玩运行环境。实验 macOS 启动包沿用 WS11WineCX64Bit22.1.1-13；源代码参考 https://github.com/Gcenx/winecx 和 https://www.codeweavers.com/crossover/source 。打包脚本要求显式提供现有引擎目录，保留其第三方文件。

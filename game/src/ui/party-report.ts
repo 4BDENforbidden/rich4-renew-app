@@ -5,7 +5,7 @@
  * the room code — nothing else. A save that fails is reported in every game (issue #58: the game only said it failed).
  */
 import { Capacitor } from '@capacitor/core';
-import { relays } from './net-peer';
+import { friendBuild, relays } from './net-peer';
 import { deviceId, partyPlace, setPresenceApp, setPresenceRoom } from './party-presence';
 import { PARTY_VERSION } from './party-net';
 import { setHelloApp } from './relay-peer';
@@ -23,7 +23,7 @@ export function platform(): string {
 export const appInfo = () => ({ v: PARTY_VERSION ?? '', plat: platform(), name: reportCtx.name, dev: deviceId() });
 
 /** The player's name in the reports (and in the relay's session). */
-export function setReportName(name: string) { reportCtx.name = name; setHelloApp(appInfo()); setPresenceApp(appInfo); }
+export function setReportName(name: string) { if (friendBuild) return; reportCtx.name = name; setHelloApp(appInfo()); setPresenceApp(appInfo); }
 
 let sent = 0, sentAt = 0;
 /** Sends a report (at most 20 a minute from this phone; never waits, never fails loudly). */
@@ -31,6 +31,7 @@ export async function reportParty(kind: ReportKind, msg: string, extra: { detail
   const now = Date.now();
   if (now - sentAt > 60_000) { sent = 0; sentAt = now; }
   if (++sent > 20) return;
+  if (friendBuild) return;
   const url = (await relays())[0];
   if (!url) return;
   try {
@@ -83,6 +84,7 @@ export async function reportSaveFailed(what: string, e: unknown, step: string) {
 
 /** A chat line this phone said in a room, to the relay as well (whichever way the room is connected). */
 export async function postChat(room: string, text: string) {
+  if (friendBuild) return;
   const url = (await relays())[0];
   if (!url || !text) return;
   try {

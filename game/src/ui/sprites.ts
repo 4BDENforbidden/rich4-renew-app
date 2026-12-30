@@ -3,7 +3,7 @@
  * falling back to the extracted originals (rich4-assets). Frames load on demand; `onLoad` asks for a redraw.
  */
 import { ASSETS, origExt, setOrigExt } from './assets';
-import { decodeCropped, decodeImage, picSize, releasePic } from './decode';
+import { decodeCropped, decodeImage, inSlot, picSize, releasePic } from './decode';
 import { memTier } from './mem-tier';
 
 export type Archive = 'Data' | 'map' | 'Panel' | 'jump';
@@ -267,11 +267,12 @@ export class SpriteBank {
    * and scaled down to that density; without, they are `<img>` elements at full size (the HTML screens).
    */
   private async load(archive: Archive, key: string, px?: number): Promise<Frame[] | null> {
-    const img = (url: string) => new Promise<HTMLImageElement>((ok, fail) => {
+    const loadImage = (url: string) => new Promise<HTMLImageElement>((ok, fail) => {
       // Decoded before first use: drawing a picture that is still encoded decodes it there and then, on the main
       // thread, which is a visible hitch on a phone each time a new sprite appears.
       const i = new Image(); i.decoding = 'async'; i.onload = () => { i.decode().then(() => ok(i), () => ok(i)); }; i.onerror = fail; i.src = url;
     });
+    const img = (url: string) => import.meta.env.MODE === 'friends' ? inSlot(() => loadImage(url)) : loadImage(url);
     // Redrawn frames hold 4 pixels per original pixel; the board keeps `px` of them.
     const k = px ? Math.min(1, px / 4) : 1;
     const fit = (url: string, w: number, h: number) => (px ? decodeImage(url, k < 1 ? { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) } : undefined) : img(url));

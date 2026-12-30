@@ -113,6 +113,7 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
   function hello(ws, m) {
     if (typeof m.id !== 'string' || !ID_RE.test(m.id)) return refuse(ws, { t: 'bad' });
     let sess = sessions.get(m.id);
+    if (sess && sess.visitor !== ws.visitor) return refuse(ws, { t: 'taken' });
     if (sess && m.token && sess.token === m.token) {
       if (sess.ws && sess.ws !== ws) { const old = sess.ws; old.sess = null; try { old.close(); } catch { /* gone */ } }
       sess.ws = ws; sess.lostAt = 0; sess.seen = Date.now(); sess.ip = ws.ip; sess.drops = (sess.drops ?? 0) + 1;
@@ -124,7 +125,7 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
       return sess;
     }
     const app = cleanApp(m.app);
-    const no = gate(m, ws.ip, app);
+    const no = gate(m, ws.ip, app, ws.visitor);
     if (no) return refuse(ws, no);
     if (sess) {
       const live = sess.ws && sess.ws.readyState === 1 && Date.now() - sess.seen < STALE_MS;
@@ -135,6 +136,7 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
     if (sessions.size >= max) return refuse(ws, { t: 'full', online: sessions.size, max });
     if (perIp && [...sessions.values()].filter(x => x.ip === ws.ip).length >= perIp) return refuse(ws, { t: 'full' });
     sess = { id: m.id, ip: ws.ip, app, token: randomBytes(12).toString('hex'), ws, sOut: 0, sIn: 0, out: [], outBytes: 0, conns: new Set(), seen: Date.now(), since: Date.now(), lostAt: 0, win: 0, winAt: Date.now(), drops: 0 };
+    sess.visitor = ws.visitor;
     sessions.set(m.id, sess);
     raw(ws, { t: 'ok', token: sess.token, ack: 0, fresh: true, hold: holdOf(sess.id) });
     onSession(sess);
@@ -179,12 +181,14 @@ function relayCore({ allow = () => true, route = () => false, page: pageOf = pag
   };
   const wss = new WebSocketServer({ noServer: true, maxPayload: FRAME_MAX });
   wss.on('connection', (ws, req) => {
+    ws.visitor = req.visitor;
     ws.ip = ipOf(req);
     let sess = null;
     ws.on('message', (data, isBinary) => {
       if (isBinary) return;
       let m;
       try { m = JSON.parse(String(data)); } catch { return; }
+      if (!m || typeof m !== 'object') return;
       if (!m || typeof m !== 'object') return;
       if (!sess) { if (m.t === 'hello') { sess = hello(ws, m); if (sess) ws.sess = sess; } return; }
       if (ws.sess !== sess) return;

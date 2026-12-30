@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>加入好友 · 大富翁 4</title>
+<style>
+body{background:#103934;color:white;display:grid;min-height:92vh;margin:0;place-items:center;font:16px/1.75 "Microsoft YaHei",sans-serif}
+main{max-width:370px;padding:32px}small{color:#addbd1}h1{margin:10px 0 12px}b{display:block;color:#ffdc80;font:700 42px monospace;letter-spacing:6px}
+button{color:#103934;background:#ffdc80;cursor:pointer;font:inherit;font-weight:bold;padding:11px 28px;border:0;border-radius:14px}
+</style>
+<main><small>大富翁 4　/　好友联机</small>
+<h1 id="title">收到好友邀请</h1>
+<b id="pin"></b>
+<p id="msg">请确认邀请来自认识的朋友。联机通过 Cloudflare 临时隧道传输，无需提供姓名或联系方式。</p>
+<button id="join">申请加入</button></main>
+<script>
+const token = location.hash.slice(1);
+const msg = document.getElementById('msg'), title = document.getElementById('title'), join = document.getElementById('join');
+async function poll(claim) {
+  join.hidden = true;
+  try {
+    const res = await (claim ? fetch('/claim', {method:'POST', headers:{Authorization:'Bearer ' + token}}) : fetch('/wait'));
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (data.code) { location.replace('/#join=' + data.code); return; }
+    history.replaceState(null, '', '/invite');
+    title.textContent = '等待房主批准';
+    document.getElementById('pin').textContent = data.pin;
+    msg.textContent = '请私聊把上面的核对码告诉房主。批准后会自动加入，请保持本页开启。';
+    setTimeout(() => poll(false), 1800);
+  } catch {
+    title.textContent = '暂时无法加入';
+    msg.textContent = '请检查网络和浏览器 Cookie。若邀请已使用、过期或撤销，请向房主索取新链接。';
+    join.textContent = '重试';
+    join.onclick = () => poll(claim);
+    join.hidden = false;
+  }
+}
+join.onclick = () => poll(true);
+if (!token) poll(false);
+</script></html>

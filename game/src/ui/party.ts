@@ -13,13 +13,12 @@ import { customCount, customLabel, emptyCustom, openCustom } from './custom-rule
 import { ruleOn } from '../core/compat';
 import { audio } from './audio';
 import { FINALE_MAP } from '../core/casino-rules';
-import { AI_LEVELS, cleanContact, cleanNick, CONTACT_KINDS, CONTACT_MAX, coopCpus, coopWhy, EXTRAS, Lobby, myRegion, NICK_MAX, PARTY_CHALLENGE, PARTY_VERSION, rememberedServer, Room, ROOM_MAX, SEA_NO_EXTRAS, seaMap, startMsg, TURN_SECONDS, type Contact, type PartyRules, type RoomInfo, type StartMsg } from './party-net';
-import { showContact } from './party-card';
+import { AI_LEVELS, cleanNick, coopCpus, coopWhy, EXTRAS, Lobby, myRegion, NICK_MAX, PARTY_CHALLENGE, PARTY_VERSION, rememberedServer, Room, ROOM_MAX, SEA_NO_EXTRAS, seaMap, startMsg, TURN_SECONDS, type PartyRules, type RoomInfo, type StartMsg } from './party-net';
 import { persist } from './keepsake';
 import { RT_LENGTHS, rtMapOk } from '../core/realtime';
 import { pingText, rowGrade } from './party-hud';
 import { headLine, inParty, lastHeadCount, onHeadCount, type HeadCount } from './party-presence';
-import { directLine, lanBuild, lanHost, netConfig, setDirectLine, useLan, useServer } from './net-peer';
+import { directLine, friendBuild, lanBuild, lanHost, netConfig, setDirectLine, useLan, useServer } from './net-peer';
 import { checkPass, serverPass, setServerPass, crowded, favServers, findRoomServer, forgetServer, myName, myServers, copyText, normAddr, openOutside, orderServers, probe, publicServers, publish, rememberServer, REPORT_NOTE_MAX, REPORT_REASONS, reportServer, serverSupported, serverTicker, toggleFav, whereOf, type Pings, type PublicServer, type ReportReason, type ServerInfo } from './private-server';
 import { bannerSrc, socialUrl, tickerHtml, type Ticker, checkInbox, clockOf, dateOf, eventWhen, fetchNews, inbox, markRead, signUp, watchInbox, type News } from './private-server-news';
 import { bars, grade } from './party-hud';
@@ -46,13 +45,7 @@ const keepCharacter = (c: number) => { try { localStorage.setItem(KEY, String(c)
 const NICK_KEY = 'rich4.party.name';
 const myNick = () => { try { return cleanNick(localStorage.getItem(NICK_KEY)); } catch { return ''; } };
 const keepNick = (s: string) => { try { localStorage.setItem(NICK_KEY, s); } catch { /* not kept */ } persist(); };
-/** 聯絡方式 (the user 2026-11-08), kept on the phone for every room. */
-const CONTACT_KEY = 'rich4.party.contact';
-const myContact = (): Contact | undefined => { try { return cleanContact(JSON.parse(localStorage.getItem(CONTACT_KEY) ?? 'null')); } catch { return undefined; } };
-const keepContact = (c: Contact | undefined) => { try { if (c) localStorage.setItem(CONTACT_KEY, JSON.stringify(c)); else localStorage.removeItem(CONTACT_KEY); } catch { /* not kept */ } persist(); };
-
-
-const newRoom = () => new Room({ name: myNick() || CHARACTERS[myCharacter()].name, character: myCharacter(), region: myRegion(), cc: myCountry(), nick: myNick() || undefined, contact: myContact() });
+const newRoom = () => new Room({ name: myNick() || CHARACTERS[myCharacter()].name, character: myCharacter(), region: myRegion(), cc: myCountry(), nick: myNick() || undefined });
 
 export interface PartyDeps {
   app: HTMLElement; bank: SpriteBank; maps: MapInfo[];
@@ -150,7 +143,7 @@ function roomTags(x: RoomInfo): string {
 
 /** 局域網房間: this is the PC version (its server, desktop/lan-relay.cjs). */
 const desktopLan = () => (globalThis as { rich4Desktop?: { lan?: { start(): Promise<{ port: number; urls: string[] }> } } }).rich4Desktop?.lan;
-export function openParty(d: PartyDeps): void {
+export function openParty(d: PartyDeps, invitedRoom = ''): void {
   // Problem reports (party-report.ts): who this phone is, and program errors while in 派對模式.
   watchErrors();
   setReportName(myNick() || CHARACTERS[myCharacter()].name);
@@ -211,14 +204,14 @@ export function openParty(d: PartyDeps): void {
     // 私服列表 (a player's own server on the internet) behind one button
     const lanBtn = netConfig.lan || !(lanSupported() || srvOK) ? '' : `<button class="candy opt" data-a="lan">私服房間<small>局域網房間、自己架的私服、私服列表</small></button>`;
     const sv = netConfig.server;
-    const lead = sv ? `私服「${esc(sv.name)}」：只有連到這個私服的人能加入` : netConfig.lan ? '局域網模式：只有同一個 Wi-Fi 的人能加入' : '和朋友各用自己的手機，一起玩同一局';
+    const lead = friendBuild ? '好友聯機 · 僅限房主批准的玩家' : sv ? `私服「${esc(sv.name)}」：只有連到這個私服的人能加入` : netConfig.lan ? '局域網模式：只有同一個 Wi-Fi 的人能加入' : '和朋友各用自己的手機，一起玩同一局';
     show('派對模式', `<p class="pt-lead">${lead}</p>${sv ? '' : '<p class="pt-online" hidden></p>'}${note}
       <div class="pt-menu">${lanBtn}
-        <button class="candy yes" data-a="create">建立房間<small>私享房間碼，或公開到遊戲大廳</small></button>
+        ${friendBuild && location.protocol === 'https:' ? '' : `<button class="candy yes" data-a="create">建立房間<small>${friendBuild ? '建房後回到房主管理頁發送邀請' : '私享房間碼，或公開到遊戲大廳'}</small></button>`}
         <button class="candy opt" data-a="join">進入房間<small>輸入朋友的房間碼</small></button>
-        <button class="candy opt" data-a="find">遊戲大廳<small>看看大家開的房間，加入一起玩</small></button>
+        ${friendBuild ? '' : '<button class="candy opt" data-a="find">遊戲大廳<small>看看大家開的房間，加入一起玩</small></button>'}
       </div>
-      ${lanBuild ? `<p class="pt-note">朋友用瀏覽器開啟同一網址，輸入房間碼加入</p>` : netConfig.lan ? `<div class="pt-line">${sv ? `<button class="chip" data-a="srvpage">公告／活動／私信${inbox(sv.addr).unread ? `<i class="pt-tag mail">${inbox(sv.addr).unread}</i>` : ''}</button>` : ''}<button class="chip" data-a="internet">${sv ? '離開私服，回到官方聯機' : '回到網路聯機'}</button></div>` : `<div class="pt-line"><span>聯機線路</span><button class="chip${directLine() ? '' : ' on'}" data-line="1">線路一</button><button class="chip${directLine() ? ' on' : ''}" data-line="2">線路二</button><small>卡頓或常斷線時可以換一條</small></div>`}
+      ${friendBuild ? '' : lanBuild ? `<p class="pt-note">朋友用瀏覽器開啟同一網址，輸入房間碼加入</p>` : netConfig.lan ? `<div class="pt-line">${sv ? `<button class="chip" data-a="srvpage">公告／活動／私信${inbox(sv.addr).unread ? `<i class="pt-tag mail">${inbox(sv.addr).unread}</i>` : ''}</button>` : ''}<button class="chip" data-a="internet">${sv ? '離開私服，回到官方聯機' : '回到網路聯機'}</button></div>` : `<div class="pt-line"><span>聯機線路</span><button class="chip${directLine() ? '' : ' on'}" data-line="1">線路一</button><button class="chip${directLine() ? ' on' : ''}" data-line="2">線路二</button><small>卡頓或常斷線時可以換一條</small></div>`}
       <div class="choices"><button class="candy ghost" data-a="back">返回</button></div>
       <p class="pt-note">終於可以聯機了，但你還能找到之前和你一起玩的朋友嗎？</p>`);
   }
@@ -228,10 +221,10 @@ export function openParty(d: PartyDeps): void {
     // 自建地圖 (the user 2026-11-12): the maps on this phone that are in the 地圖庫 — verified and published by their makers
     if (PARTY_LIB_ON) void myLibMaps().then(l => { mine = l; libMaps = l; if (box.querySelector('.pt-libsec')) draw(); });
     const render = () => show('建立房間', `
-      <div class="pt-types">
+      ${friendBuild ? '' : `<div class="pt-types">
         <button class="pt-type${shared ? '' : ' on'}" data-shared="0"><b>私享房間</b><small>憑房間碼才能進來</small></button>
         <button class="pt-type${shared ? ' on' : ''}" data-shared="1"><b>公開房間</b><small>大家都能從大廳加入</small></button>
-      </div>
+      </div>`}
       <div class="pt-sec">選擇地圖</div>
       ${mapCards(maps, lib ? -1 : map, page)}
       ${!PARTY_LIB_ON ? '' : `<div class="pt-sec pt-libsec">自建地圖</div>
@@ -257,7 +250,7 @@ export function openParty(d: PartyDeps): void {
         room = r;
         try { await r.create(lib ? `lib:${lib}` : String(map), shared); } catch (err) { fail(err); box.onclick = menu; return; }
         // Every open room is in the list: a shared one to join, a private one only counted (the title's figures).
-        lobby = new Lobby(); void lobby.start(info(r));
+        if (!friendBuild) { lobby = new Lobby(); void lobby.start(info(r)); }
         roomView(r);
       }
     };
@@ -281,8 +274,8 @@ export function openParty(d: PartyDeps): void {
     /** 自訂規則's window while open (a guest's follows the host). */
     let crWin: { update(c: import('./custom-rules').CustomRules): void } | null = null;
     show(r.shared ? '共享房間' : '私享房間', `<div class="pt-dyn"></div>
-      <div class="pt-row pt-me"><b>名字</b><div class="pt-cin2"><input class="pt-nick" maxlength="${NICK_MAX}" enterkeyhint="done" value="${esc(myNick())}"><button class="chip pt-cbtn"></button></div></div>
-      <p class="pt-hint">名字最多 ${NICK_MAX} 字；聯絡方式只有同房間的玩家點你的頭像才看得到</p>
+      <div class="pt-row pt-me"><b>名字</b><input class="pt-nick" maxlength="${NICK_MAX}" enterkeyhint="done" value="${esc(myNick())}"></div>
+      <p class="pt-hint">名字最多 ${NICK_MAX} 字，請勿填寫私人資料</p>
       <div class="pt-chat"></div><div class="choices pt-acts"></div>`);
     box.classList.add('pt-roomv'); // the room's own layout (party.css: two halves on a landscape phone)
     // Own name: outside the part redrawn on every change, so typing is never interrupted.
@@ -300,43 +293,6 @@ export function openParty(d: PartyDeps): void {
     };
     nick.onkeydown = e => { if (e.key === 'Enter') nick.blur(); };
     nick.onblur = () => { nick.value = cleanNick(nick.value); };
-    // 聯絡方式 (the user 2026-11-08): a button by the name; its sheet picks the kind and takes the ID, kept on this phone
-    const cbtn = box.querySelector<HTMLButtonElement>('.pt-cbtn')!;
-    const showBtn = () => { const c = myContact(); cbtn.textContent = c ? `聯絡：${CONTACT_KINDS.find(([k]) => k === c.k)?.[1] ?? ''}` : '聯絡方式'; cbtn.classList.toggle('on', !!c); };
-    showBtn();
-    cbtn.onclick = e => {
-      e.stopPropagation();
-      audio.ui('click');
-      const c = myContact(), ov = document.createElement('div');
-      ov.className = 'slots-overlay pt-card-ov';
-      ov.innerHTML = `<div class="msg sheet pt-card"><div class="ribbon">聯絡方式</div>
-        <div class="pt-kinds"><button class="chip${c ? '' : ' on'}" data-k="">不公開</button>${CONTACT_KINDS.map(([k, n]) => `<button class="chip${c?.k === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div>
-        <input class="pt-cv" maxlength="${CONTACT_MAX}" enterkeyhint="done" placeholder="你的 ID" value="${esc(c?.v ?? '')}">
-        <p class="pt-card-c none">同房間的玩家點你的頭像就看得到</p>
-        <div class="choices"><button class="candy ghost" data-a="close">取消</button><button class="candy yes" data-a="save">保存</button></div></div>`;
-      let kind = c?.k ?? '';
-      const cv = ov.querySelector<HTMLInputElement>('.pt-cv')!;
-      cv.disabled = !kind;
-      const save = () => {
-        const next = kind ? cleanContact({ k: kind, v: cv.value }) : undefined;
-        if (kind && !next) { audio.ui('error'); cv.focus(); return; }
-        keepContact(next);
-        r.setContact(next);
-        audio.ui('yes');
-        showBtn();
-        ov.remove();
-      };
-      ov.addEventListener('pointerdown', ev => ev.stopPropagation());
-      ov.onclick = ev => {
-        ev.stopPropagation();
-        const t = ev.target as HTMLElement, k = t.closest<HTMLElement>('[data-k]'), a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
-        if (k) { audio.ui('click'); kind = k.dataset.k ?? ''; ov.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === k)); cv.disabled = !kind; if (kind) cv.focus(); return; }
-        if (a === 'save') { save(); return; }
-        if (a === 'close' || t === ov) { audio.ui('no'); ov.remove(); }
-      };
-      cv.onkeydown = ev => { if (ev.key === 'Enter') { cv.blur(); save(); } };
-      box.append(ov);
-    };
     const chat = inlineChat(r, face);
     box.querySelector('.pt-chat')!.append(chat.el);
     r.onChat = () => chat.draw();
@@ -357,14 +313,14 @@ export function openParty(d: PartyDeps): void {
       const seats = [...r.members.map(m => ({ m, cpu: false })), ...Array.from({ length: cpuSeats }, () => ({ m: null, cpu: true }))];
       // Two halves (side by side on a landscape phone, one under the other otherwise): who and where / the settings.
       dyn.innerHTML = `<div class="pt-half">
-        <div class="pt-code"><small>房間碼</small><b class="${r.code.length > 4 ? 'long' : ''}">${r.code}</b>${netConfig.lan && lanHost.urls.length ? '' : netConfig.server ? `<em>${r.shared ? '已公開在這個私服的「遊戲大廳」' : '朋友在「進入房間」輸入房間碼就能進來'}</em><em class="pt-srvaddr">私服地址 ${esc(netConfig.server.addr)}</em>` : r.shared ? '<em>已公開在「遊戲大廳」</em>' : '<em>把房間碼告訴朋友</em>'}</div>
+        <div class="pt-code"><small>房間碼</small><b class="${r.code.length > 4 ? 'long' : ''}">${r.code}</b>${friendBuild ? (host ? '<em>回到房主管理頁邀請朋友</em>' : '<em>已通過房主批准</em>') : netConfig.lan && lanHost.urls.length ? '' : netConfig.server ? `<em>${r.shared ? '已公開在這個私服的「遊戲大廳」' : '朋友在「進入房間」輸入房間碼就能進來'}</em><em class="pt-srvaddr">私服地址 ${esc(netConfig.server.addr)}</em>` : r.shared ? '<em>已公開在「遊戲大廳」</em>' : '<em>把房間碼告訴朋友</em>'}</div>
         ${netConfig.lan && lanHost.urls.length && host ? `<div class="pt-lanqr"><small>同一個 Wi-Fi 的朋友打開大富翁4 App，派對模式 →「局域網房間」就搜得到這個房間<br><em>搜不到時手動輸入地址 <span>${esc(lanHost.urls[0].replace('http://', ''))}</span></em></small></div>` : ''}
         ${coopSwitch(r, host)}
         ${co ? `<div class="pt-sides"><b class="h">玩家隊 ${r.members.length} 人</b><i>對</i><b class="c">電腦隊 ${co} 台</b></div>` : ''}
         <div class="pt-seats${co ? ' coop' : ''}">${seats.map((x, i) => {
           if (!x.m) return `<div class="pt-seat cpu${co ? ' side-c' : ''}"><span>電腦</span></div>`;
           const me = x.m.id === r.myId, votes = r.votes.get(x.m.id), voted = votes?.has(r.myId);
-          return `<div class="pt-seat${me ? ' me' : ''}${co ? ' side-h' : ''}" ${me ? 'data-a="char"' : `data-who="${esc(x.m.id)}"`}><img src="${face(x.m.character)}" alt=""><b>${flagHtml(x.m)}${esc(x.m.name)}</b>
+          return `<div class="pt-seat${me ? ' me' : ''}${co ? ' side-h' : ''}" ${me ? 'data-a="char"' : ''}><img src="${face(x.m.character)}" alt=""><b>${flagHtml(x.m)}${esc(x.m.name)}</b>
             <small class="pt-role">${me ? '點我換角色' : `${x.m.nick ? `${esc(CHARACTERS[x.m.character].name)}・` : ''}${i === 0 ? '房主' : '玩家'}`}</small>
             <small class="pt-ping" data-pid="${esc(x.m.id)}"></small>
             ${me ? '' : `<button class="chip pt-kick${voted ? ' on' : ''}" data-kick="${x.m.id}"${voted ? ' disabled' : ''}>請出 ${votes?.size ?? 0}/2</button>`}</div>`;
@@ -497,8 +453,6 @@ export function openParty(d: PartyDeps): void {
       if (ch !== undefined && r.host) { audio.ui('click'); r.setRules({ challenge: Number(ch) }); return; }
       if (k) { const id = k.dataset.kick!; void uiConfirm(`發起請出 ${r.nameOf(id)}？需要另外兩位玩家同意`, '發起').then(ok => { if (ok) r.vote(id); }); return; }
       if (f) { audio.ui('click'); fill = Number(f.dataset.fill); render(); return; }
-      const who = t.closest<HTMLElement>('[data-who]')?.dataset.who;
-      if (who && !k) { const m = r.members.find(x => x.id === who); if (m) { audio.ui('click'); showContact(box, m, face(m.character)); } return; }
       if (a === 'char') {
         audio.ui('click');
         const mine = r.members.find(m => m.id === r.myId)!;
@@ -1156,6 +1110,7 @@ export function openParty(d: PartyDeps): void {
     srvOK = await serverSupported();
     if (!overlay.isConnected) return;
     // 局域網房間, 私服: no internet to check
+    if (invitedRoom) { await enter(invitedRoom); return; }
     if (netConfig.lan) { home(); box.onclick = menu; return; }
     show('派對模式', '<p class="pt-lead">檢查網路環境中…</p><div class="pt-spin"></div>');
     void findCountry();

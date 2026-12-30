@@ -7,17 +7,15 @@ import { relays } from '../net-peer';
 import { deviceId } from '../party-presence';
 import { cleared, notOwn, parseMap, savedForm, saveMap, saveThumb, type MakerMap } from './model';
 
-export interface LibContact { k: string; v: string }
 export interface LibEntry {
   id: string; name: string; author: string; w: number; h: number; at: number;
   /** downloads, games begun on it (once a day for each device), flowers given (once for each device) */
   takes: number; plays: number; flowers: number;
-  /** the maker's 說明 and 寄語, and contacts; whether it has a picture (thumbUrl) */
-  desc: string; note: string; contact: LibContact[]; thumb: boolean;
+  /** the maker's 說明 and 寄語; whether it has a picture (thumbUrl) */
+  desc: string; note: string; thumb: boolean;
 }
 /** What a maker tells about their map when publishing (the hall's map page shows it). */
-export interface LibAbout { author: string; desc: string; note: string; contact: LibContact[] }
-export const CONTACT_KINDS: [string, string][] = [['wechat', '微信'], ['line', 'LINE'], ['ig', 'IG'], ['tg', 'Telegram']];
+export interface LibAbout { author: string; desc: string; note: string }
 export type LibSort = 'plays' | 'flowers' | 'new';
 
 async function base(): Promise<string> {
@@ -31,7 +29,7 @@ const WHY: Record<string, string> = {
   full: '創作樂園滿了，晚點再試', busy: '發布太頻繁了，一小時後再試', bad: '地圖資料有問題',
 };
 
-/** Sends the map with its maker's name, words and contacts, and its picture (a JPEG data: URL); resolves with its id. */
+/** Sends the map with its maker's name, words, and its picture (a JPEG data: URL); resolves with its id. */
 export async function publish(m: MakerMap, about: LibAbout, thumb?: string): Promise<string> {
   if (notOwn(m)) throw new Error(WHY.sample);
   if (!cleared(m)) throw new Error(WHY.unwon);

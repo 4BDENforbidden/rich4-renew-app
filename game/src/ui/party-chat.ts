@@ -10,8 +10,8 @@ import { openMapSheet } from './party-maps';
 import { bars, grade, NetHud } from './party-hud';
 import { ASSETS } from './assets';
 import { audio } from './audio';
-import { contactLabel, type ChatLine, type Room } from './party-net';
-import { showContact } from './party-card';
+import type { ChatLine, Room } from './party-net';
+import { friendBuild } from './net-peer';
 import './party.css';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -313,11 +313,11 @@ export class PartyBar {
     } else if (v === 'people') {
       p.innerHTML = `${head(`玩家（${r.members.filter(m => !m.away).length}/${r.members.length} 在線）`)}<div class="pc-people">${r.members.map(m => {
         const me = m.id === r.myId, votes = r.votes.get(m.id)?.size ?? 0, isHost = m.id === r.members[0]?.id, voted = r.votes.get(m.id)?.has(r.myId);
-        return `<div class="pc-person${m.away ? ' away' : ''}"><img src="${this.face(m.character)}" alt="" data-who="${esc(m.id)}"><b><i class="pc-dot${m.away ? ' off' : ''}"></i>${flagHtml(m)}${esc(m.name)}${me ? '<small>你</small>' : ''}${isHost ? '<small>房主</small>' : ''}${placeName(m) ? `<small>${esc(placeName(m))}</small>` : ''}${m.away ? '<small>斷線中</small>' : ''}${m.contact ? `<small class="pc-contact" data-who="${esc(m.id)}">${esc(contactLabel(m.contact))}</small>` : ''}</b>
+        return `<div class="pc-person${m.away ? ' away' : ''}"><img src="${this.face(m.character)}" alt=""><b><i class="pc-dot${m.away ? ' off' : ''}"></i>${flagHtml(m)}${esc(m.name)}${me ? '<small>你</small>' : ''}${isHost ? '<small>房主</small>' : ''}${placeName(m) ? `<small>${esc(placeName(m))}</small>` : ''}${m.away ? '<small>斷線中</small>' : ''}</b>
           ${me ? '<span></span><span></span>' : `<button class="chip${r.muted.has(m.id) ? ' on' : ''}" data-mute="${m.id}">${r.muted.has(m.id) ? '已靜音' : '靜音'}</button>
           ${r.protectedId(m.id) ? '<button class="chip" disabled>首富・不能請出</button>' : `<button class="chip${voted ? ' on' : ''}" data-kick="${m.id}"${voted ? ' disabled' : ''}>請出 ${votes}/2</button>`}`}</div>`;
       }).join('')}</div><p class="pc-note">請出某人（房主也可以）需要另外兩位玩家同意；總資產最多的玩家不能被請出。被請出的人由電腦接手繼續玩（土地不拍賣），房主走了由下一位接任</p>
-      <div class="pc-watch"><button class="chip${r.allowWatch ? ' on' : ''}" data-ws="watch">圍觀：${r.allowWatch ? '開放' : '關閉'}</button><button class="chip${r.allowTake ? ' on' : ''}" data-ws="take">接手：${r.allowTake ? '允許' : '不允許'}</button></div>
+      <div class="pc-watch">${friendBuild ? '' : `<button class="chip${r.allowWatch ? ' on' : ''}" data-ws="watch">圍觀：${r.allowWatch ? '開放' : '關閉'}</button>`}<button class="chip${r.allowTake ? ' on' : ''}" data-ws="take">接手：${r.allowTake ? '允許' : '不允許'}</button></div>
       ${r.watcherList.length ? `<div class="pc-watchers">${r.watcherList.map(w => `<div><b>${flagHtml(w)}${esc(w.name)}<small>觀眾</small></b><button class="chip" data-out="${esc(w.id)}">請離開</button></div>`).join('')}</div>` : ''}`;
     } else if (this.settlePick) {
       // 投票結算 (issue #147): end now or in 10 days, by 總資產
@@ -343,8 +343,6 @@ export class PartyBar {
       const t = e.target as HTMLElement;
       const say = t.closest<HTMLElement>('[data-say]'), mute = t.closest<HTMLElement>('[data-mute]'), kick = t.closest<HTMLElement>('[data-kick]');
       if (t.closest('[data-a=close]')) { audio.ui('no'); this.close(); return; }
-      const who = t.closest<HTMLElement>('[data-who]')?.dataset.who;
-      if (who) { const m = r.members.find(x => x.id === who); if (m) { audio.ui('click'); showContact(this.stage, m, this.face(m.character)); } return; }
       if (t.closest('[data-a=settle]')) { audio.ui('click'); this.settlePick = true; this.draw(); return; }
       if (t.closest('[data-a=back]')) { audio.ui('click'); this.settlePick = false; this.draw(); return; }
       const st = t.closest<HTMLButtonElement>('[data-settle]');

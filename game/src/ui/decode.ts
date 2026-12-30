@@ -146,7 +146,7 @@ function ask(l: Lane, url: string, blob: Blob, size: Size | undefined, cut: bool
 const DECODE_SLOTS = () => (isAndroid() ? (memTier().key === 'min' ? 3 : 6) : memTier().key === 'high' ? 48 : 16);
 let decoding = 0;
 const decodeQueue: (() => void)[] = [];
-async function inSlot<T>(run: () => Promise<T>): Promise<T> {
+export async function inSlot<T>(run: () => Promise<T>): Promise<T> {
   if (decoding >= DECODE_SLOTS()) await new Promise<void>(go => decodeQueue.push(go));
   decoding++;
   try { return await run(); } finally { decoding--; decodeQueue.shift()?.(); }

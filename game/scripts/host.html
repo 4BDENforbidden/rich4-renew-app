@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>好友联机 · 房主管理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f5;color:#103934;font:16px/1.65 "Microsoft YaHei",sans-serif}
+[hidden]{display:none}main{max-width:700px;margin:1vh auto;padding:16px}header,section{background:white;border-radius:22px;padding:20px 24px;margin-bottom:14px;box-shadow:0 6px 18px #0a393509}
+header{background:#103934;color:#fff}h1,h2,p{margin:0 0 12px}h1{font-size:28px}h2{font-size:20px}
+small{color:#68817e}header small{color:#addbd1}button,a{display:inline-block;text-decoration:none;background:#087765;color:#fff;font:inherit;font-weight:600;border:0;border-radius:11px;padding:9px 16px;cursor:pointer}
+button:disabled{cursor:default;background:#dfe8e5;color:#6b807b}a{background:#ffdc80;color:#173630}
+.row{padding:15px 0;display:flex;align-items:center;gap:10px;border-top:1px solid #e4edeb;flex-wrap:wrap}
+.row span{flex:auto}button.cancel{color:#99362a;background:#fdf1ec}#status{color:#ffdc80;font-weight:bold}
+#feedback{display:block;overflow-wrap:anywhere;font-size:14px;margin:8px 0;color:#086852}
+</style>
+<main>
+<header><small>大富翁 4　/　房主专用 · 请勿分享本页</small>
+<h1>好友联机</h1><p id="status">正在连接本机服务…</p>
+<a id="play" target="_blank" rel="noopener noreferrer" hidden>打开游戏 ↗</a>
+</header>
+<section>
+<h2>邀请朋友</h2>
+<p>先到「派对模式」建立房间，再在这里为每位朋友各生成一条链接。请私聊核对朋友屏幕上的六位数字，确认相同后再批准。</p>
+<div id="list"></div>
+<button id="add" disabled>＋ 生成邀请</button>
+<output id="feedback"></output>
+<small>链接 10 分钟内有效，只能申请一次。申请后请在 5 分钟内批准。撤销会立即断开该朋友的连接。</small>
+</section>
+<section><h2>结束联机</h2><p>游戏通过 Cloudflare 临时隧道传输。请保持启动窗口开启，关闭网页不会停止服务。</p>
+<button class="cancel" id="stop">关闭隧道和游戏服务</button></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const key = location.hash.slice(1) || sessionStorage.getItem('host');
+history.replaceState(null, '', '/');
+if (key) sessionStorage.setItem('host', key);
+let previous, stopped = false;
+function action(row, name, fn, cancel = false) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = name;
+  if (cancel) btn.className = 'cancel';
+  btn.onclick = fn;
+  row.append(btn);
+}
+function render(data) {
+  $('play').href = data.gameURL;
+  $('play').hidden = false;
+  $('status').textContent = !data.ready ? '正在连接 Cloudflare…' :
+    data.code ? '房间 ' + data.code + ' · 已批准 ' + data.slots.filter(s => s.approved).length + ' 位朋友' : '请在游戏中建立房间';
+  $('add').disabled = !data.ready || !data.code || data.slots.length >= 3;
+  const value = JSON.stringify(data.slots);
+  if (value === previous) return;
+  previous = value;
+  $('list').replaceChildren();
+  $('feedback').textContent = '';
+  data.slots.forEach((s,i) => {
+    const row = document.createElement('div'), info = document.createElement('span');
+    row.className = 'row';
+    info.textContent = '邀请 ' + (i+1) + '　' + (s.link ? '待使用' : (s.approved ? '已批准 · ' : '核对码 ') + s.pin);
+    row.append(info);
+    if (s.link) action(row, '复制链接', async () => {
+      try { await navigator.clipboard.writeText(s.link); $('feedback').textContent = '已复制，请私发给一位朋友。'; }
+      catch { $('feedback').textContent = s.link; }
+    });
+    else if (!s.approved) action(row, '批准', () => request('/approve', s));
+    action(row, s.approved ? '断开' : '撤销', () => request('/revoke', s), true);
+    $('list').append(row);
+  });
+}
+async function request(path, slot) {
+  if (stopped) return;
+  try {
+    const headers = {Authorization:'Bearer ' + key};
+    if (slot) { headers['X-Slot'] = slot.id; if (slot.pin) headers['X-Pin'] = slot.pin; }
+    const res = await fetch(path, {method:'POST', headers});
+    if (res.status === 409) return;
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (data.stopped) {
+      stopped = true;
+      sessionStorage.removeItem('host');
+      document.querySelector('main').textContent = '已结束好友联机，所有邀请均已失效。';
+    } else if (!stopped) render(data);
+  } catch {
+    if (!stopped) { $('status').textContent = '未连接，请检查启动窗口并重新打开房主网址。'; $('add').disabled = true; }
+  }
+}
+$('add').onclick = () => request('/new');
+$('stop').onclick = () => { if (confirm('确定结束本次联机并断开所有玩家？')) request('/stop'); };
+request('/state');
+setInterval(() => request('/state'), 1500);
+</script></html>

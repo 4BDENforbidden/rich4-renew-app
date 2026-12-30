@@ -5,7 +5,6 @@
  * Shown or hidden from the party bar; kept on the phone.
  */
 import type { NetRow, Room } from './party-net';
-import { showContact } from './party-card';
 import { flagHtml } from './region-flag';
 import { titleHtml, type TitleDef } from './titles';
 
@@ -43,13 +42,6 @@ export class NetHud {
   constructor(stage: HTMLElement, private room: Room, private face: (c: number) => string) {
     this.el.className = 'net-hud';
     stage.append(this.el);
-    // a player's face: their card with 聯絡方式 (the user 2026-11-08)
-    this.el.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('[data-who]')) e.stopPropagation(); });
-    this.el.onclick = e => {
-      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-who]')?.dataset.who;
-      const m = id ? this.room.members.find(x => x.id === id) : undefined;
-      if (m) { e.stopPropagation(); showContact(stage, m, this.face(m.character)); }
-    };
     this.draw();
   }
 
@@ -63,7 +55,7 @@ export class NetHud {
       const m = r.members.find(x => x.id === row.id);
       if (!m) return '';
       const g = rowGrade(row);
-      return `<div class="nh-row ${g}${row.id === r.myId ? ' me' : ''}" data-who="${esc(m.id)}"><img src="${this.face(m.character)}" alt=""><b>${flagHtml(m)}${esc(m.name)}${m.contact ? '<i class="nh-c">☎</i>' : ''}</b>${bars(g)}<span>${pingText(row)}</span></div>`;
+      return `<div class="nh-row ${g}${row.id === r.myId ? ' me' : ''}"><img src="${this.face(m.character)}" alt=""><b>${flagHtml(m)}${esc(m.name)}</b>${bars(g)}<span>${pingText(row)}</span></div>`;
     }).join('');
   }
 

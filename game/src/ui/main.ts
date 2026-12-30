@@ -83,7 +83,7 @@ import { openCityViewer } from './city-viewer';
 import { tycoonEnding } from './tycoon-ending';
 import { finaleResults } from './finale-ending'; // 大富翁城 (docs/rules/19)
 import { fetchHeadCount, inParty } from './party-presence';
-import { netConfig } from './net-peer';
+import { friendBuild, netConfig } from './net-peer';
 import { probe } from './private-server';
 import { PingTags, seatPing } from './party-hud';
 import { askDoing, LOCAL_DOING } from './party-doing';
@@ -276,12 +276,19 @@ function title() {
     ${canUpdate() ? `<button class="title-ver" data-act="ver" aria-label="選擇版本">v${__APP_VERSION__}${edition} ▾</button>` : `<div class="title-ver">v${__APP_VERSION__}${edition}</div>`}</div>`;
   buttonSounds(app.querySelector('.title-buttons')!, '.title-btn');
   watchParty(app.querySelector<HTMLElement>('.party-live')!);
+  function enterParty(invitedRoom = '') {
+    void partyNeedsUpdate(app).then(go => {
+      if (!go) { title(); return; }
+      openParty({ app, bank: bank!, maps, play: (settings, room) => start(settings, room),
+        back: () => { const el = app.querySelector<HTMLElement>('.party-live'); if (el) watchParty(el); } }, invitedRoom);
+    });
+  }
   app.onclick = async e => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act) stopWatchingParty();
     if (act === 'start') newGame();
     // 派對模式 on a version that plays with the newest (update.ts: one of its family since 1.2.2); alone, any version.
-    if (act === 'party') void partyNeedsUpdate(app).then(go => { if (go) openParty({ app, bank: bank!, maps, play: (settings, room) => start(settings, room), back: () => { const el = app.querySelector<HTMLElement>('.party-live'); if (el) watchParty(el); } }); else title(); });
+    if (act === 'party') enterParty();
     if (act === 'load') void openLoad();
     if (act === 'option') options();
     if (act === 'maker') openMaker(app, () => title(), settings => start(settings));
@@ -293,6 +300,13 @@ function title() {
     if (act === 'quit') void uiConfirm('回到桌面？', '離開').then(ok => { if (ok) quitDesktop(); });
     if (act === 'ver') void pickVersion(app); // 版本選擇 (update.ts): back to an older 1.2.x, or up again
   };
+  const invited = friendBuild && location.hash.match(/^#join=(\d{4,6})$/);
+  if (invited) {
+    history.replaceState(null, '', location.pathname);
+    stopWatchingParty();
+    enterParty(invited[1]);
+    return;
+  }
   afterLoadTrouble();
   // 自建地圖's 試玩 ended (the page reloaded): back to that map in the editor
   let trialMap = '';
@@ -301,6 +315,7 @@ function title() {
   // 在線更新 (update.ts): this version reached the title (it starts fine); a newer one is offered once per start.
   void confirmStart();
   void offerOnTitle(app);
+  if (friendBuild) return;
   void sayHello(); // 玩家統計 (install-stats.ts): once a day
   void pendingRanks(app, bank!); // 排行榜: a game won while offline, offered now
   prefetchTicket(); // 排行榜's 開局券 ready before 開始遊戲 is pressed
@@ -347,6 +362,7 @@ let titleLobby: Lobby | null = null;
 let titleCount = 0;
 function watchParty(el: HTMLElement) {
   stopWatchingParty();
+  if (friendBuild) { el.hidden = true; return; }
   inParty(null); // back at the title: no longer in 派對模式
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const lobby = new Lobby();
@@ -504,7 +520,7 @@ const LIB_PICK = '@lib';
 const NG_MIN_SCALE = 0.5;
 /** `lib`: a map from 創作樂園 played as it is (直接玩), first among 我的地圖 and picked. */
 function newGame(lib?: { m: import('./maker/model').MakerMap; thumb: string }) {
-  prefetchTicket(); // 排行榜's 開局券, while the settings are chosen
+  if (!friendBuild) prefetchTicket(); // 排行榜's 開局券, while the settings are chosen
   const b = bank!;
   const state = {
     mapId: 2, count: 4, fundIndex: 1, traffic: 0 as 0 | 1 | 2, daysLimitIndex: 0, victoryIndex: 0, landLimitIndex: 0,

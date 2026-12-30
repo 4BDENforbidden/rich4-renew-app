@@ -28,7 +28,7 @@ import { deviceId } from './party-presence';
 import { FINALE_MAP } from '../core/casino-rules';
 import { NANJING_MAP } from '../core/shengshi-city';
 import { RT_LENGTHS, rtMapOk } from '../core/realtime';
-import { directLine, freshId, netConfig, openNet, refusalWhy, type NetConn, type NetPeer } from './net-peer';
+import { directLine, freshId, friendBuild, netConfig, openNet, refusalWhy, type NetConn, type NetPeer } from './net-peer';
 import { claimRoomCode } from './private-server';
 import { gameEnd, postChat, reportCtx, reportParty } from './party-report';
 import { CHARACTERS } from '../core/characters';
@@ -56,26 +56,13 @@ export function rememberedServer(code: string): string {
 }
 
 /** `nick`: the name the player gave themself (the user 2026-10-19); `name` is it or the character's. */
-export interface Member { id: string; name: string; character: number; region?: string; /** Its country by the address (region-flag.ts). */ cc?: string; nick?: string; /** In the game: its phone is gone (the host tells everyone). */ away?: boolean; /** 聯絡方式 the player chose to show the room (the user 2026-11-08). */ contact?: Contact; /** Its app's version (1.2.0 on: versions of a family play together, core/compat.ts). */ ver?: string }
-
-/** 聯絡方式 (the user 2026-11-08): so players who liked a game together can meet again without asking. */
-export interface Contact { k: string; v: string }
-export const CONTACT_KINDS: readonly [string, string][] = [['wechat', '微信'], ['line', 'LINE'], ['ig', 'IG'], ['tg', 'Telegram']];
-export const CONTACT_MAX = 40;
-/** A contact as kept and shown: a known kind, no markup characters, trimmed, at most CONTACT_MAX characters; else none. */
-export function cleanContact(x: unknown): Contact | undefined {
-  const o = (x ?? {}) as { k?: unknown; v?: unknown };
-  if (!CONTACT_KINDS.some(([k]) => k === o.k)) return undefined;
-  const v = [...String(o.v ?? '').replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim()].slice(0, CONTACT_MAX).join('');
-  return v ? { k: o.k as string, v } : undefined;
-}
-export const contactLabel = (c: Contact) => `${CONTACT_KINDS.find(([k]) => k === c.k)?.[1] ?? ''}：${c.v}`;
+export interface Member { id: string; name: string; character: number; region?: string; /** Its country by the address (region-flag.ts). */ cc?: string; nick?: string; /** In the game: its phone is gone (the host tells everyone). */ away?: boolean; /** Its app's version (1.2.0 on: versions of a family play together, core/compat.ts). */ ver?: string }
 
 /** A nickname as kept and shown: no markup characters, trimmed, at most NICK_MAX characters. */
 export const NICK_MAX = 7;
 export const cleanNick = (s: unknown) => [...String(s ?? '').replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim()].slice(0, NICK_MAX).join('');
 /** The member's shown name: the nickname, else the character's. */
-const named = (m: Member) => { m.contact = cleanContact(m.contact); if (!m.contact) delete m.contact; m.nick = cleanNick(m.nick) || undefined; m.name = m.nick || CHARACTERS[m.character]?.name || '玩家'; return m; };
+const named = (m: Member) => { m.nick = cleanNick(m.nick) || undefined; m.name = m.nick || CHARACTERS[m.character]?.name || '玩家'; return m; };
 /** Human and computer seats combined. Spectators do not take a seat. */
 export const ROOM_MAX = 4;
 
@@ -274,8 +261,8 @@ export function startMsg(r: Room, fill: number, startDate: number, seed: number)
 }
 
 type Msg =
-  | { t: 'hi'; name: string; character: number; have?: number; gen?: number; region?: string; cc?: string; prev?: string; nick?: string; contact?: Contact; /** v0.7.4 on (party-version.ts). */ ver?: string; /** 圍觀: a spectator, and its install's id (one sent away stays away with a new connection). */ watch?: boolean; dev?: string }
-  | { t: 'char'; character: number; nick?: string; contact?: Contact }
+  | { t: 'hi'; name: string; character: number; have?: number; gen?: number; region?: string; cc?: string; prev?: string; nick?: string; /** v0.7.4 on (party-version.ts). */ ver?: string; /** 圍觀: a spectator, and its install's id (one sent away stays away with a new connection). */ watch?: boolean; dev?: string }
+  | { t: 'char'; character: number; nick?: string }
   | { t: 'lobby'; members: Member[]; map: string; shared: boolean; /** The host's version (v0.7.4 on). */ ver?: string; /** The room's rules (issue #31; none: the defaults). */ rules?: PartyRules }
   | { t: 'start'; start: StartMsg }
   /** 途中加入: the game's seats changed (a player joined for a computer's seat). */
@@ -526,7 +513,7 @@ export class Room {
   watchCount = 0;
   onWatchers: () => void = () => {};
   /** The players' switches (the user 2026-11-04), known to every phone so a new host keeps them. */
-  allowWatch = true;
+  allowWatch = !friendBuild;
   allowTake = true;
   /** Who watches now (names for the 玩家 panel), and the spectators sent away: they do not come back this game. */
   watcherList: { id: string; name: string; cc?: string; region?: string }[] = [];
@@ -633,7 +620,7 @@ export class Room {
   myId = '';
 
   /** `ver`: this phone's version, sent and checked in the handshake (party-version.ts); null only in a dev test of an old phone. */
-  constructor(readonly me: { name: string; character: number; region?: string; cc?: string; nick?: string; contact?: Contact }, readonly ver: string | null = PARTY_VERSION) {}
+  constructor(readonly me: { name: string; character: number; region?: string; cc?: string; nick?: string }, readonly ver: string | null = PARTY_VERSION) {}
 
   /** Host: a new room; resolves with its code. */
   async create(map: string, shared: boolean): Promise<string> {
@@ -792,7 +779,7 @@ export class Room {
     c.on('close', () => { if (this.toHost === c) { this.toHost = null; if (!this.closed && !this.host) void this.rejoin(); } });
     // A phone with no game here yet that played in this room before says who it was (issue #50).
     prev ??= this.started ? undefined : this.remembered(this.code);
-    c.send({ t: 'hi', name: this.me.name, character: this.me.character, region: this.me.region, cc: this.me.cc, nick: this.me.nick, contact: this.me.contact, have: this.started ? this.log.length : undefined, gen: this.gen, prev, ...(this.ver !== null ? { ver: this.ver } : {}), ...(this.watching ? { watch: true, dev: deviceId() } : {}) } satisfies Msg);
+    c.send({ t: 'hi', name: this.me.name, character: this.me.character, region: this.me.region, cc: this.me.cc, nick: this.me.nick, have: this.started ? this.log.length : undefined, gen: this.gen, prev, ...(this.ver !== null ? { ver: this.ver } : {}), ...(this.watching ? { watch: true, dev: deviceId() } : {}) } satisfies Msg);
     for (const w of this.connWaiters.splice(0)) w();
     return true;
   }
@@ -862,7 +849,7 @@ export class Room {
         // the start). It gets the game from the newest turn and every answer from then on; it never answers.
         if (!this.started) { c.send({ t: 'bye', why: '這局還沒開始，可以直接加入房間' } satisfies Msg); return; }
         if (this.sentAway.has(c.peer) || (m.prev && this.sentAway.has(m.prev)) || (m.dev && this.sentAway.has(m.dev))) { c.send({ t: 'bye', why: '玩家請你離開圍觀了' } satisfies Msg); return; }
-        if (!this.allowWatch && m.have === undefined) { c.send({ t: 'bye', why: '這局的玩家沒有開放圍觀' } satisfies Msg); return; }
+        if (friendBuild || (!this.allowWatch && m.have === undefined)) { c.send({ t: 'bye', why: '這局的玩家沒有開放圍觀' } satisfies Msg); return; }
         this.guests.set(c.peer, c);
         this.catchUp(c, m);
         if (m.dev) this.watcherDevs.set(c.peer, m.dev);
@@ -911,7 +898,7 @@ export class Room {
           // next turn (the 'seat' question); meanwhile it watches the game from the newest turn on (as issue #50).
           const seat = this.freeSeats()[0];
           if (seat === undefined) { c.send({ t: 'bye', why: '這局已經沒有電腦的位置可以接手了' } satisfies Msg); return; }
-          const who = named({ id: c.peer, name: m.name, character: m.character, region: m.region, cc: cleanCc(m.cc), nick: m.nick, contact: m.contact, ver: verOf(m.ver) ?? undefined });
+          const who = named({ id: c.peer, name: m.name, character: m.character, region: m.region, cc: cleanCc(m.cc), nick: m.nick, ver: verOf(m.ver) ?? undefined });
           if (!this.members.some(x => x.id === c.peer)) this.members.push(who);
           this.started.seats[c.peer] = seat;
           const seats: Msg = { t: 'seats', seats: this.started.seats };
@@ -936,21 +923,19 @@ export class Room {
           // Back after a drop, or to a new host: what it missed; it sends back what this phone lacks.
           const from = Math.min(m.have ?? 0, this.log.length);
           c.send({ t: 'log', from, answers: this.log.slice(from), total: this.log.length } satisfies Msg);
-          if (!this.members.some(x => x.id === c.peer)) this.members.push(named({ id: c.peer, name: m.name, character: m.character, region: m.region, cc: cleanCc(m.cc), nick: m.nick, contact: m.contact, ver: verOf(m.ver) ?? undefined }));
+          if (!this.members.some(x => x.id === c.peer)) this.members.push(named({ id: c.peer, name: m.name, character: m.character, region: m.region, cc: cleanCc(m.cc), nick: m.nick, ver: verOf(m.ver) ?? undefined }));
           for (const x of this.members) if (x.id === c.peer) x.away = false; this.awaySince.delete(c.peer); this.reservedUntil.delete(c.peer);
           this.lobbyChanged();
           this.onStatus('');
           return;
         }
         if (!this.members.some(x => x.id === c.peer)) {
-          this.members.push(named({ id: c.peer, name: m.name, character: this.freeCharacter(m.character, c.peer), region: m.region, cc: cleanCc(m.cc), nick: m.nick, contact: m.contact, ver: verOf(m.ver) ?? undefined }));
+          this.members.push(named({ id: c.peer, name: m.name, character: this.freeCharacter(m.character, c.peer), region: m.region, cc: cleanCc(m.cc), nick: m.nick, ver: verOf(m.ver) ?? undefined }));
         }
         this.lobbyChanged();
       } else if (m.t === 'char') {
         const x = this.members.find(y => y.id === c.peer);
-        if (x && !this.started) { x.character = this.freeCharacter(m.character, c.peer); x.nick = m.nick; }
-        // the contact may change during the game too
-        if (x) { x.contact = m.contact; named(x); this.lobbyChanged(); }
+        if (x && !this.started) { x.character = this.freeCharacter(m.character, c.peer); x.nick = m.nick; named(x); this.lobbyChanged(); }
       } else if (m.t === 'cheer') {
         this.cheered(c.peer, m.kind);
       } else if (m.t === 'heckle') {
@@ -1039,14 +1024,7 @@ export class Room {
   setCharacter(c: number, nick = this.me.nick) {
     this.me.character = c; this.me.nick = cleanNick(nick) || undefined;
     if (this.host) { const x = this.members[0]; x.character = this.freeCharacter(c, x.id); x.nick = this.me.nick; named(x); this.lobbyChanged(); }
-    else this.toHost?.send({ t: 'char', character: c, nick: this.me.nick, contact: this.me.contact } satisfies Msg);
-  }
-  /** This phone's 聯絡方式 (none: not shown), for everyone in the room; in the game too. */
-  setContact(c: Contact | undefined) {
-    this.me.contact = cleanContact(c);
-    const x = this.members.find(y => y.id === this.myId);
-    if (this.host) { if (x) { x.contact = this.me.contact; named(x); this.lobbyChanged(); } }
-    else this.toHost?.send({ t: 'char', character: this.me.character, nick: this.me.nick, contact: this.me.contact } satisfies Msg);
+    else this.toHost?.send({ t: 'char', character: c, nick: this.me.nick } satisfies Msg);
   }
 
   private fromHost(m: Msg) {
@@ -1376,7 +1354,7 @@ export class Room {
   setWatch(o: { watch?: boolean; take?: boolean }, by = this.myId) {
     if (!this.host) { this.toHost?.send({ t: 'watchset', ...o } satisfies Msg); return; }
     const who = this.nameOf(by);
-    if (typeof o.watch === 'boolean' && o.watch !== this.allowWatch) { this.allowWatch = o.watch; this.heard({ from: '', name: '系統', character: -1, text: `${who} ${o.watch ? '開放' : '關閉'}了圍觀`, at: Date.now() }); }
+    if (!friendBuild && typeof o.watch === 'boolean' && o.watch !== this.allowWatch) { this.allowWatch = o.watch; this.heard({ from: '', name: '系統', character: -1, text: `${who} ${o.watch ? '開放' : '關閉'}了圍觀`, at: Date.now() }); }
     if (typeof o.take === 'boolean' && o.take !== this.allowTake) { this.allowTake = o.take; this.heard({ from: '', name: '系統', character: -1, text: `${who} ${o.take ? '允許' : '不允許'}別人接手`, at: Date.now() }); }
     this.watchersChanged();
     const v: Msg = { t: 'vacant', seats: this.vacantSeats() };

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { build } from 'vite';
+import { version, verifyCloudflared } from './tunnel.mjs';
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('请使用 Windows x64 版 Node.js 打包。');
 const nodeDir = [dirname(process.execPath), process.env.NVM_SYMLINK].find(dir =>
@@ -22,23 +23,38 @@ function addTree(target, dir, dest) {
 }
 
 // Only Vite's outputs go into web/. In particular, never follow the public/assets junctions.
-const { output } = await build({ mode: 'lan', build: { copyPublicDir: false, write: false } });
-for (const item of output) {
-  const data = item.type === 'chunk' ? item.code : item.source;
-  files['runtime/web/' + item.fileName] = typeof data === 'string' ? strToU8(data) : data;
+for (const [mode, destination] of [['lan', 'web'], ['friends', 'friends']]) {
+  const { output } = await build({ mode, build: { copyPublicDir: false, write: false } });
+  for (const item of output) {
+    const data = item.type === 'chunk' ? item.code : item.source;
+    files[`runtime/${destination}/${item.fileName}`] = typeof data === 'string' ? strToU8(data) : data;
+  }
 }
+
+async function dependency(file, url) {
+  const path = '.cache/' + file;
+  if (existsSync(path)) return readFileSync(path);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('下载失败 ' + url);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  mkdirSync('.cache', { recursive: true });
+  writeFileSync(path, bytes);
+  return bytes;
+}
+const binary = await dependency('cloudflared.exe', `https://github.com/cloudflare/cloudflared/releases/download/${version}/cloudflared-windows-amd64.exe`);
+verifyCloudflared(binary);
+files['runtime/cloudflared.exe'] = binary;
+files['runtime/LICENSE-cloudflared.txt'] = await dependency('cloudflared-LICENSE', `https://raw.githubusercontent.com/cloudflare/cloudflared/${version}/LICENSE`);
 files['runtime/node.exe'] = readFileSync(join(nodeDir, 'node.exe'));
 files['runtime/LICENSE-node.txt'] = readFileSync(join(nodeDir, 'LICENSE'));
-for (const file of ['scripts/lan.mjs', 'desktop/lan-relay.cjs']) {
+for (const file of ['scripts/lan.mjs', 'scripts/tunnel.mjs', 'scripts/game-files.mjs', 'scripts/friends.mjs', 'scripts/host.html', 'scripts/guest.html', 'desktop/lan-relay.cjs']) {
   files['runtime/' + file] = sources['game/' + file] = readFileSync(file);
 }
-for (const name of ['ws', 'sirv', '@polka/url', 'totalist', 'mrmime']) {
-  addTree(files, 'node_modules/' + name, 'runtime/node_modules/' + name);
-}
+addTree(files, 'node_modules/ws', 'runtime/node_modules/ws');
 
 // Keep the corresponding project source and notices out of the web server.
 for (const file of ['LICENSE', 'THIRD_PARTY.md', 'README.md']) sources[file] = readFileSync('../' + file);
-for (const file of ['package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'scripts/package-lan.mjs', 'scripts/lan-readme.txt']) {
+for (const file of ['package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'scripts/package-lan.mjs', 'scripts/lan-readme.txt', 'scripts/friends.test.mjs']) {
   sources['game/' + file] = readFileSync(file);
 }
 addTree(sources, 'src', 'game/src');
@@ -55,16 +71,18 @@ for (const [path, meta] of Object.entries(JSON.parse(readFileSync('package-lock.
   }
 }
 
-files['启动局域网.cmd'] = strToU8([
-  '@echo off', 'chcp 65001 >nul', 'pushd "%~dp0"',
-  'runtime\\node.exe runtime\\scripts\\lan.mjs --portable "%~1"',
-  'if errorlevel 1 pause', 'popd', '',
-].join('\r\n'));
+for (const [file, mode] of [['启动局域网.cmd', ''], ['启动好友联机.cmd', ' --friends']]) {
+  files[file] = strToU8([
+    '@echo off', 'chcp 65001 >nul', 'pushd "%~dp0"',
+    'runtime\\node.exe runtime\\scripts\\lan.mjs --portable "%~1"' + mode,
+    'if errorlevel 1 pause', 'popd', '',
+  ].join('\r\n'));
+}
 files['使用说明.txt'] = strToU8('\uFEFF' + readFileSync('scripts/lan-readme.txt', 'utf8'));
 const name = 'Rich4-' + pkg.version + '-windows-x64.zip';
 const zip = 'release/' + name;
 mkdirSync('release', { recursive: true });
-const archive = zipSync({ 'Rich4-LAN': files }, { level: 5 });
+const archive = zipSync({ 'Rich4-Friends': files }, { level: 5 });
 writeFileSync(zip, archive);
 writeFileSync(zip + '.sha256', createHash('sha256').update(archive).digest('hex') + '  ' + name + '\n');
 console.log('打包完成', zip);
